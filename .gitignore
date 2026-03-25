@@ -1,0 +1,48 @@
+# Dependencies
+node_modules
+
+# Build output
+dist
+
+# Environment files (NEVER commit)
+.env
+.env.local
+.env.*.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Replit
+.replit
+replit.md
+.config/
+.local/
+.agents/
+
+# IDE
+.vscode/
+.idea/
+
+# Build artifacts
+server/public
+vite.config.ts.*
+*.tar.gz
+
+# Databricks
+.databricks/
+
+# Attached assets (large files)
+attached_assets/
+
+# Lock files (optional — keep package-lock.json)
+skills-lock.json
+
+# Test files
+test-db.ts
+# Databricks
+.databricks/
+app.yaml
+gitleaks-report.csv
+
+gitleaks.exe
