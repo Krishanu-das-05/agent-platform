@@ -139,7 +139,9 @@ export function useInvestigationTimeline(
       });
     });
 
-    const unassignedTools = toolProgress.filter((t) => !assignedToolIds.has(t.id));
+    const unassignedTools = toolProgress.filter(
+      (t) => !assignedToolIds.has(t.id) && !t.toolName?.startsWith("execute_")
+    );
     unassignedTools.forEach((tool) => {
       nodes.push({
         id: `tool-${tool.id}`,

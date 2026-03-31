@@ -38,6 +38,7 @@ export function DeepAgentPanel() {
     reasoningEntries,
     hasCompletedAnalysis,
     checkpointOffer,
+    savedSkills,
     threadId,
     sendMessage,
     handleNewChat,
@@ -176,8 +177,13 @@ export function DeepAgentPanel() {
           )}
         </div>
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon" onClick={() => setShowSkills(true)} data-testid="button-deep-skills" className="h-7 w-7">
+          <Button variant="ghost" size="icon" onClick={() => setShowSkills(true)} data-testid="button-deep-skills" className="h-7 w-7 relative">
             <BookOpen className="h-3.5 w-3.5" />
+            {savedSkills.length > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-violet-500 text-[8px] text-white flex items-center justify-center font-bold">
+                {savedSkills.length}
+              </span>
+            )}
           </Button>
           <Button variant="ghost" size="icon" onClick={handleNewChat} data-testid="button-deep-new-chat" className="h-7 w-7">
             <MessageCircle className="h-3.5 w-3.5" />

@@ -45,8 +45,12 @@ async function initPersistence(): Promise<{
 
   onPoolRefresh(() => {
     console.log("[deep-agent] Pool refreshed, reinitializing persistence...");
+    const oldSaver = postgresSaver;
     postgresSaver = null;
     agentInstance = null;
+    if (oldSaver) {
+      Promise.resolve((oldSaver as any).end?.()).catch(() => {});
+    }
   });
 
   console.log("[deep-agent] PostgresSaver initialized");
@@ -110,7 +114,7 @@ export async function getDeepAgent(options?: { reasoningEffort?: ReasoningEffort
     skills: ["/skills/"],
     subagents,
     middleware: [...SUPERVISOR_MIDDLEWARE],
-    interruptOn: { save_user_skill: true },
+    interruptOn: {},
   });
 
   console.log("[deep-agent] Agent harness created successfully");

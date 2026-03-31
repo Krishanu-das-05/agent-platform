@@ -3,8 +3,9 @@ import {
   toolRetryMiddleware,
   ToolMessage,
 } from "langchain";
-import { getPool } from "../../db/connection";
-import { getSchemaContext, buildCoreSkillsBlock } from "../context/schema-context";
+import { query as dbQuery } from "../../db/connection";
+import { getSchemaContext, buildSkillDirectoryListing } from "../context/schema-context";
+import { SYSTEM_SKILLS } from "../skills/seed-data";
 import { DEEP_AGENT_SEMANTIC_DICTIONARY } from "../context/semantic-dictionary";
 
 const FORBIDDEN_PATTERNS = [
@@ -225,22 +226,41 @@ export const schemaContextMiddleware = createMiddleware({
   name: "schemaContext",
   wrapModelCall: async (request, handler) => {
     const schemaBlock = await getSchemaContext();
-    const coreSkillsBlock = buildCoreSkillsBlock();
-    const contextBlock = "\n\n" + schemaBlock + "\n\n" + DEEP_AGENT_SEMANTIC_DICTIONARY + "\n\n" + coreSkillsBlock;
+    const skillsListing = buildSkillDirectoryListing();
+    const contextBlock = "\n\n" + schemaBlock + "\n\n" + DEEP_AGENT_SEMANTIC_DICTIONARY + "\n\n" + skillsListing;
     const currentPrompt = request.systemPrompt ?? "";
     return handler({ ...request, systemPrompt: currentPrompt + contextBlock });
   },
 });
 
+export const skillsContextMiddleware = createMiddleware({
+  name: "skillsContext",
+  wrapModelCall: async (request, handler) => {
+    const listing = buildSkillDirectoryListing();
+    const currentPrompt = request.systemPrompt ?? "";
+    return handler({ ...request, systemPrompt: currentPrompt + "\n\n" + listing });
+  },
+});
+
+export function loadSystemSkillFiles(): Record<string, string> {
+  const files: Record<string, string> = {};
+  for (const skill of SYSTEM_SKILLS) {
+    const safeDesc = JSON.stringify(skill.description);
+    files[`/skills/system/${skill.name}/SKILL.md`] =
+      `---\nname: ${skill.name}\ndescription: ${safeDesc}\ndomain: ${skill.domain}\n---\n\n${skill.content}`;
+  }
+  return files;
+}
+
 export async function loadSkillFiles(
   userId?: string
-): Promise<Record<string, string>> {
+): Promise<{ files: Record<string, string>; userSkillMeta: Array<{ name: string; description: string }> }> {
   const files: Record<string, string> = {};
-  const pool = getPool();
+  const userSkillMeta: Array<{ name: string; description: string }> = [];
 
   if (userId) {
     try {
-      const userResult = await pool.query(
+      const userResult = await dbQuery<{name: string; description: string; content: string}>(
         "SELECT name, description, content FROM deep_user_skills WHERE user_id = $1",
         [userId]
       );
@@ -248,13 +268,14 @@ export async function loadSkillFiles(
         const safeDesc = JSON.stringify(row.description);
         files[`/skills/${row.name}/SKILL.md`] =
           `---\nname: ${row.name}\ndescription: ${safeDesc}\n---\n\n${row.content}`;
+        userSkillMeta.push({ name: row.name, description: row.description });
       }
     } catch (err) {
       console.warn("[deep-agent] Failed to load user skills:", err);
     }
   }
 
-  return files;
+  return { files, userSkillMeta };
 }
 
 export const deepAgentToolRetry = toolRetryMiddleware({
@@ -269,6 +290,7 @@ export const SUPERVISOR_MIDDLEWARE = [
 
 export const SUBAGENT_MIDDLEWARE = [
   schemaContextMiddleware,
+  skillsContextMiddleware,
   sqlGuardrailMiddleware,
   deepAgentToolRetry,
 ];

@@ -12,6 +12,12 @@ import { useLocation } from "wouter";
 import { getUserId } from "@/lib/copilot-utils";
 import type { DeepResponse, DeepResponseBlock } from "@shared/schema";
 import { getToolDisplayName } from "@/lib/reasoning-utils";
+import { queryClient } from "@/lib/queryClient";
+
+export interface LoadedSkills {
+  systemSkills: string[];
+  userSkills: string[];
+}
 
 export interface DeepMessage {
   id: string;
@@ -104,6 +110,8 @@ interface DeepAgentContextType {
   reasoningEntries: ReasoningEntry[];
   hasCompletedAnalysis: boolean;
   checkpointOffer: CheckpointOffer | null;
+  loadedSkills: LoadedSkills | null;
+  savedSkills: string[];
   sendMessage: (text?: string) => void;
   createThread: () => Promise<void>;
   handleNewChat: () => void;
@@ -140,6 +148,8 @@ export function DeepAgentProvider({ children }: { children: ReactNode }) {
   const [reasoningEntries, setReasoningEntries] = useState<ReasoningEntry[]>([]);
   const [hasCompletedAnalysis, setHasCompletedAnalysis] = useState(false);
   const [checkpointOffer, setCheckpointOffer] = useState<CheckpointOffer | null>(null);
+  const [loadedSkills, setLoadedSkills] = useState<LoadedSkills | null>(null);
+  const [savedSkills, setSavedSkills] = useState<string[]>([]);
 
   const reasoningRef = useRef("");
   const reasoningEntriesRef = useRef<ReasoningEntry[]>([]);
@@ -193,6 +203,8 @@ export function DeepAgentProvider({ children }: { children: ReactNode }) {
     setReasoningContent("");
     setReasoningEntries([]);
     setHasCompletedAnalysis(false);
+    setLoadedSkills(null);
+    setSavedSkills([]);
     setThreadId(null);
     setIsStreaming(false);
     streamingContentRef.current = "";
@@ -439,21 +451,18 @@ export function DeepAgentProvider({ children }: { children: ReactNode }) {
 
         if (!toolName.startsWith("execute_") && toolName !== "execute_sql") break;
 
-        setToolProgress((prev) => {
-          const capped = prev.length >= 15 ? prev.slice(-14) : prev;
-          return [
-            ...capped,
-            {
-              id: toolCallId || `tool-${Date.now()}`,
-              type: "sql",
-              status: "executing" as const,
-              toolName,
-              agent,
-              subagentKey: currentSubagentKey,
-              timestamp: Date.now(),
-            },
-          ];
-        });
+        setToolProgress((prev) => [
+          ...prev,
+          {
+            id: toolCallId || `tool-${Date.now()}`,
+            type: "sql",
+            status: "executing" as const,
+            toolName,
+            agent,
+            subagentKey: currentSubagentKey,
+            timestamp: Date.now(),
+          },
+        ]);
         break;
       }
 
@@ -552,20 +561,65 @@ export function DeepAgentProvider({ children }: { children: ReactNode }) {
         break;
       }
 
+      case "skills_loaded": {
+        const systemSkills = (event.systemSkills as string[]) || [];
+        const userSkills = (event.userSkills as string[]) || [];
+        setLoadedSkills({ systemSkills, userSkills });
+        const totalCount = systemSkills.length + userSkills.length;
+        if (totalCount > 0) {
+          const parts: string[] = [];
+          if (systemSkills.length > 0) parts.push(`${systemSkills.length} system`);
+          if (userSkills.length > 0) parts.push(`${userSkills.length} user`);
+          setActivityLog((prev) => [
+            ...prev,
+            {
+              id: `skills-loaded-${Date.now()}`,
+              timestamp: Date.now(),
+              type: "info" as const,
+              label: `${parts.join(" + ")} skills loaded`,
+              detail: userSkills.length > 0 ? userSkills.join(", ") : undefined,
+            },
+          ]);
+        }
+        break;
+      }
+
       case "custom_event": {
         const data = event.data as Record<string, unknown>;
+        if (data && data.type === "skill_saved") {
+          const skillName = (data.name as string) || "unknown";
+          const action = (data.action as string) || "saved";
+          setSavedSkills((prev) => [...prev, skillName]);
+          setActivityLog((prev) => [
+            ...prev,
+            {
+              id: `skill-saved-${Date.now()}`,
+              timestamp: Date.now(),
+              type: "info" as const,
+              label: `Skill ${action}: ${skillName}`,
+            },
+          ]);
+          queryClient.invalidateQueries({ queryKey: ["/api/deep-agent/skills/user"] });
+        }
         if (data && data.type === "sql_progress") {
           if (data.status === "executing") {
-            setToolProgress((prev) => [
-              ...prev,
-              {
-                id: `sql-${Date.now()}`,
-                type: "sql",
-                status: "executing",
-                query: data.query as string,
-                timestamp: Date.now(),
-              },
-            ]);
+            setToolProgress((prev) => {
+              const now = Date.now();
+              const recentExecuting = prev.some(
+                (t) => t.status === "executing" && now - t.timestamp < 3000
+              );
+              if (recentExecuting) return prev;
+              return [
+                ...prev,
+                {
+                  id: `sql-${now}`,
+                  type: "sql",
+                  status: "executing" as const,
+                  query: data.query as string,
+                  timestamp: now,
+                },
+              ];
+            });
           } else {
             setToolProgress((prev) => {
               const last = prev.findLast((t) => t.status === "executing");
@@ -834,6 +888,8 @@ export function DeepAgentProvider({ children }: { children: ReactNode }) {
         reasoningEntries,
         hasCompletedAnalysis,
         checkpointOffer,
+        loadedSkills,
+        savedSkills,
         sendMessage,
         createThread,
         handleNewChat,

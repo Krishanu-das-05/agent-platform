@@ -127,6 +127,32 @@ export function getToolDisplayName(toolName: string, rowCount?: number, args?: R
       }
     }
   }
+
+  if (toolName.startsWith("execute_")) {
+    const tableName = toolName === "execute_kpi_sql" ? "KPI"
+      : toolName === "execute_downtime_sql" ? "Downtime"
+      : toolName === "execute_screw_sql" ? "Screw"
+      : "SQL";
+    let queryStr: string | undefined;
+    if (typeof args === "string") {
+      try { queryStr = (JSON.parse(args) as Record<string, unknown>)?.query as string; } catch { queryStr = args; }
+    } else if (args && typeof args === "object") {
+      queryStr = (args as Record<string, unknown>).query as string;
+    }
+    const parts: string[] = [];
+    if (queryStr) {
+      const lineMatch = queryStr.match(/band_to_display\s*=\s*'([^']+)'/i);
+      if (lineMatch) parts.push(lineMatch[1]);
+      const dateMatch = queryStr.match(/production_day\s*=\s*'([^']+)'/i)
+        || queryStr.match(/measurement_date.*?'(\d{4}-\d{2}-\d{2})'/i);
+      if (dateMatch) parts.push(dateMatch[1]);
+    }
+    const hint = parts.length > 0 ? ` · ${parts.join(" · ")}` : "";
+    const base = `${tableName} query${hint}`;
+    if (rowCount != null) return `${base} · ${rowCount}r`;
+    return base;
+  }
+
   const displayName = TOOL_DISPLAY_NAMES[toolName] || toolName.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
   if (rowCount != null) {
     return `${displayName} · ${rowCount} row${rowCount !== 1 ? "s" : ""}`;

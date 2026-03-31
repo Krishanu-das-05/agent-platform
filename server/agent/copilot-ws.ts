@@ -3,6 +3,7 @@ import type { Server } from "http";
 import type { IncomingMessage } from "http";
 import { HumanMessage } from "@langchain/core/messages";
 import { getCompiledGraph } from "./graph";
+import { markStreamActive, markStreamDone } from "../db/connection";
 import { storage } from "../postgres-storage";
 import { getMessageTypeStr, generateThreadTitleAsync, type GraphState } from "./copilot-shared";
 import { MODEL_PRESETS, DEFAULT_MODEL_PRESET, AGENT_CONFIG } from "./config";
@@ -68,6 +69,7 @@ async function handleCopilotConnection(ws: WebSocket, _req: IncomingMessage): Pr
       return;
     }
     pipelineRunning = true;
+    markStreamActive();
 
     console.log(`[copilot-ws] Message received for thread ${threadId}: "${message.substring(0, 80)}"`);
 
@@ -198,6 +200,7 @@ async function handleCopilotConnection(ws: WebSocket, _req: IncomingMessage): Pr
     } finally {
       if (timeoutTimer) clearTimeout(timeoutTimer);
       pipelineRunning = false;
+      markStreamDone();
     }
   });
 }

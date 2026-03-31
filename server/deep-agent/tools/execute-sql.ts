@@ -58,7 +58,7 @@ async function executeQuery(
       const countSql = `SELECT COUNT(*) AS total FROM (${strippedSql}) AS _count_subq`;
       const client = await getAgentClient();
       try {
-        await client.query("SET statement_timeout = '30s'");
+        await client.query("SET statement_timeout = '5s'");
         const countResult = await client.query(countSql);
         totalCount = parseInt(countResult.rows[0]?.total, 10) || null;
       } catch {
@@ -66,7 +66,7 @@ async function executeQuery(
       } finally {
         client.release();
       }
-      truncated = totalCount !== null && totalCount > rowCount;
+      truncated = totalCount === null || totalCount > rowCount;
     }
 
     const truncatedRows = rows.map((row: Record<string, unknown>) => {

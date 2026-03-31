@@ -12,6 +12,10 @@ let currentToken: string | null = null;
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
 const refreshCallbacks: Array<() => void> = [];
 
+let activeStreams = 0;
+export function markStreamActive(): void { activeStreams++; }
+export function markStreamDone(): void { activeStreams = Math.max(0, activeStreams - 1); }
+
 export function onPoolRefresh(cb: () => void): void {
   refreshCallbacks.push(cb);
 }
@@ -96,6 +100,11 @@ function isAuthError(err: unknown): boolean {
 }
 
 async function refreshPool(): Promise<void> {
+  if (activeStreams > 0) {
+    console.log(`[db] Deferring OAuth refresh — ${activeStreams} active stream(s), retrying in 5min`);
+    setTimeout(() => refreshPool().catch(console.error), 5 * 60 * 1000);
+    return;
+  }
   console.log("[db] Refreshing OAuth token...");
   try {
     const token = await fetchOAuthTokenWithRetry();
@@ -103,7 +112,9 @@ async function refreshPool(): Promise<void> {
     currentPool = createDatabricksPool(token);
     currentToken = token;
     if (oldPool) {
-      await oldPool.end().catch(() => {});
+      setTimeout(async () => {
+        try { await oldPool.end(); } catch {}
+      }, 30_000);
     }
     for (const cb of refreshCallbacks) {
       try { cb(); } catch (e) { console.warn("[db] Refresh callback error:", e); }

@@ -200,11 +200,19 @@ export async function buildDataStatistics(): Promise<string> {
   return data;
 }
 
-export function buildCoreSkillsBlock(): string {
-  const lines: string[] = ["## Core Domain Skills (Auto-Loaded)"];
+export function buildSkillDirectoryListing(userSkillMeta?: Array<{ name: string; description: string }>): string {
+  const lines: string[] = ["## Available Skills"];
+  lines.push("\n### System Skills (always available)");
   for (const skill of SYSTEM_SKILLS) {
-    lines.push(`\n### ${skill.name}\n${skill.content}`);
+    lines.push(`- **${skill.name}** [${skill.domain}]: ${skill.description}`);
   }
+  if (userSkillMeta && userSkillMeta.length > 0) {
+    lines.push("\n### User Skills");
+    for (const skill of userSkillMeta) {
+      lines.push(`- **${skill.name}**: ${skill.description}`);
+    }
+  }
+  lines.push("\nUse `read_file` to load any skill's full content when relevant to the investigation.");
   return lines.join("\n");
 }
 

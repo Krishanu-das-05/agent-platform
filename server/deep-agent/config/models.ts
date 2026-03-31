@@ -55,13 +55,8 @@ export const MODEL_CONFIG: Record<ModelRole, ModelRoleConfig> = {
       : ["gpt-4.1"],
   },
   summarizer: {
-    model: process.env.DEEP_AGENT_MODEL || "gpt-5.2",
-    fallbacks: (process.env.DEEP_FALLBACK_MODELS || "")
-      ? (process.env.DEEP_FALLBACK_MODELS || "")
-          .split(",")
-          .map((m) => m.trim())
-          .filter(Boolean)
-      : ["gpt-4.1"],
+    model: process.env.DEEP_SUMMARIZER_MODEL || "gpt-4.1-mini",
+    fallbacks: ["gpt-4.1-mini"],
   },
 };
 

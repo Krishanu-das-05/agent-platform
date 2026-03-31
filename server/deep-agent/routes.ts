@@ -23,9 +23,9 @@ import type { Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { v4 as uuidv4 } from "uuid";
 import { getDeepAgent, createFileData, type DeepAgentInstance } from "./harness/agent";
-import { loadSkillFiles } from "./harness/middleware";
+import { loadSkillFiles, loadSystemSkillFiles } from "./harness/middleware";
 import { extractPartialResults, synthesizePartialResponse } from "./harness/salvage";
-import { getPool } from "../db/connection";
+import { query as dbQuery, markStreamActive, markStreamDone } from "../db/connection";
 import { DeepResponseSchema } from "./schemas/response";
 
 const CHECKPOINT_OFFER_INTERVAL_MS = parseInt(process.env.DEEP_CHECKPOINT_OFFER_MS || "240000", 10);
@@ -135,9 +135,8 @@ export function registerDeepAgentWs(httpServer: Server): void {
         }
 
         try {
-          const pool = getPool();
           const title = activeMessage.length > 100 ? activeMessage.substring(0, 100) + "..." : activeMessage;
-          await pool.query(
+          await dbQuery(
             `INSERT INTO deep_agent_threads (thread_id, user_id, title, created_at, updated_at)
              VALUES ($1, $2, $3, NOW(), NOW())
              ON CONFLICT (thread_id) DO UPDATE SET updated_at = NOW()`,
@@ -237,6 +236,7 @@ export function registerDeepAgentWs(httpServer: Server): void {
       responseSent = false;
       activeAgent = null;
       activeTaskCallsRef = null;
+      markStreamActive();
 
       let heartbeatInterval: ReturnType<typeof setInterval> | null = null;
 
@@ -246,23 +246,20 @@ export function registerDeepAgentWs(httpServer: Server): void {
           : undefined;
         const agent = await getDeepAgent(validEffort ? { reasoningEffort: validEffort } : undefined);
 
-        const skillFiles = await loadSkillFiles(resolvedUserId);
+        const { files: userSkillFiles, userSkillMeta } = await loadSkillFiles(resolvedUserId);
+        const systemSkillFiles = loadSystemSkillFiles();
         const files: Record<string, any> = {};
-        for (const [path, content] of Object.entries(skillFiles)) {
+        for (const [path, content] of Object.entries({ ...systemSkillFiles, ...userSkillFiles })) {
           files[path] = createFileData(content);
         }
 
-        const userContextLines: string[] = ["## Current Analysis Context"];
-        if (userContext?.selectedDay) userContextLines.push(`- Selected Day: ${userContext.selectedDay}`);
-        if (userContext?.selectedStation) userContextLines.push(`- Selected Station: ${userContext.selectedStation}`);
-        if (userContext?.selectedType) userContextLines.push(`- Downtime Type Filter: ${userContext.selectedType}`);
-        if (userContext?.selectedHour !== undefined && userContext?.selectedHour !== null) userContextLines.push(`- Selected Hour: ${userContext.selectedHour}`);
-        if (userContext?.currentPage) userContextLines.push(`- Current Page: ${userContext.currentPage}`);
-        if (userContext?.language) userContextLines.push(`- Language: ${userContext.language}`);
-        if (userContextLines.length <= 1) {
-          userContextLines.push("- No UI filters active. Analyze the full scope unless the user's question implies a narrower focus.");
-        }
-        files["/context/user-context.md"] = createFileData(userContextLines.join("\n"));
+        const systemSkillNames = Object.keys(systemSkillFiles).map(p => p.split("/")[3] || "");
+        ws.send(JSON.stringify({
+          type: "skills_loaded",
+          systemSkills: systemSkillNames,
+          userSkills: userSkillMeta.map(s => s.name),
+        }));
+        console.log(`[deep-agent-ws] Skills loaded: ${systemSkillNames.length} system, ${userSkillMeta.length} user`);
 
         ws.send(
           JSON.stringify({
@@ -497,9 +494,8 @@ export function registerDeepAgentWs(httpServer: Server): void {
         }
 
         try {
-          const pool = getPool();
           const title = message.length > 100 ? message.substring(0, 100) + "..." : message;
-          await pool.query(
+          await dbQuery(
             `INSERT INTO deep_agent_threads (thread_id, user_id, title, created_at, updated_at)
              VALUES ($1, $2, $3, NOW(), NOW())
              ON CONFLICT (thread_id) DO UPDATE SET updated_at = NOW()`,
@@ -529,6 +525,7 @@ export function registerDeepAgentWs(httpServer: Server): void {
         isStreaming = false;
         activeAbortController = null;
         activeThreadId = null;
+        markStreamDone();
       }
     });
 
@@ -1135,14 +1132,13 @@ function extractLastAIContent(state: unknown): string | null {
 }
 
 export function registerDeepAgentRoutes(app: Express): void {
-  const pool = getPool();
 
   app.post("/api/deep-agent/threads", async (req: Request, res: Response) => {
     const userId = getUserId(req);
     const threadId = uuidv4();
     const title = (req.body?.title as string) || "New Investigation";
     try {
-      await pool.query(
+      await dbQuery(
         `INSERT INTO deep_agent_threads (thread_id, user_id, title, created_at, updated_at)
          VALUES ($1, $2, $3, NOW(), NOW())`,
         [threadId, userId, title]
@@ -1157,7 +1153,7 @@ export function registerDeepAgentRoutes(app: Express): void {
   app.get("/api/deep-agent/threads", async (req: Request, res: Response) => {
     const userId = getUserId(req);
     try {
-      const result = await pool.query(
+      const result = await dbQuery<{id: number; thread_id: string; user_id: string; title: string; created_at: string; updated_at: string}>(
         `SELECT id, thread_id, user_id, title, created_at, updated_at
          FROM deep_agent_threads
          WHERE user_id = $1
@@ -1175,7 +1171,7 @@ export function registerDeepAgentRoutes(app: Express): void {
     const userId = getUserId(req);
     const threadId = req.params.id;
     try {
-      await pool.query(
+      await dbQuery(
         `DELETE FROM deep_agent_threads WHERE thread_id = $1 AND user_id = $2`,
         [threadId, userId]
       );
@@ -1210,7 +1206,7 @@ export function registerDeepAgentRoutes(app: Express): void {
 
   app.get("/api/deep-agent/skills/system", async (_req: Request, res: Response) => {
     try {
-      const result = await pool.query(
+      const result = await dbQuery<{name: string; description: string; domain: string; version: number}>(
         `SELECT name, description, domain, version FROM deep_system_skills WHERE active = true ORDER BY name`
       );
       res.json({ skills: result.rows });
@@ -1223,7 +1219,7 @@ export function registerDeepAgentRoutes(app: Express): void {
   app.get("/api/deep-agent/skills/user", async (req: Request, res: Response) => {
     const userId = getUserId(req);
     try {
-      const result = await pool.query(
+      const result = await dbQuery<{id: number; name: string; description: string; content: string; created_at: string; updated_at: string}>(
         `SELECT id, name, description, content, created_at, updated_at FROM deep_user_skills WHERE user_id = $1 ORDER BY updated_at DESC`,
         [userId]
       );
@@ -1242,7 +1238,7 @@ export function registerDeepAgentRoutes(app: Express): void {
       return;
     }
     try {
-      const result = await pool.query(
+      const result = await dbQuery<{id: number}>(
         `INSERT INTO deep_user_skills (user_id, name, description, content, created_at, updated_at)
          VALUES ($1, $2, $3, $4, NOW(), NOW()) RETURNING id`,
         [userId, name, description || "", content]
@@ -1259,7 +1255,7 @@ export function registerDeepAgentRoutes(app: Express): void {
     const skillId = parseInt(req.params.id, 10);
     const { name, description, content } = req.body;
     try {
-      await pool.query(
+      await dbQuery(
         `UPDATE deep_user_skills SET name = COALESCE($1, name), description = COALESCE($2, description), content = COALESCE($3, content), updated_at = NOW()
          WHERE id = $4 AND user_id = $5`,
         [name, description, content, skillId, userId]
@@ -1275,7 +1271,7 @@ export function registerDeepAgentRoutes(app: Express): void {
     const userId = getUserId(req);
     const skillId = parseInt(req.params.id, 10);
     try {
-      await pool.query(
+      await dbQuery(
         `DELETE FROM deep_user_skills WHERE id = $1 AND user_id = $2`,
         [skillId, userId]
       );

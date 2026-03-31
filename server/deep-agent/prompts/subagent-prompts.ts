@@ -31,6 +31,19 @@ If a query returns 0 rows:
 - Every number, percentage, rate, or count you report MUST come from a SQL query result in THIS session.
 - If you haven't queried it, say "I would need to query this" instead.
 - When referencing patterns from user skills, VERIFY with a fresh query before citing.
+
+## Query Budget
+Aim for 3–7 focused, targeted queries per task. If you find yourself writing query #10+, stop and synthesize your findings from what you have.
+- Query 1–2: Discovery / validation (does data exist for this date/line?)
+- Query 3–5: Primary analysis (the actual question)
+- Query 6–7: Baseline / context (trailing average, shift comparison)
+The SQL tool enforces a 500-row LIMIT and 30s timeout per query. Plan accordingly.
+
+## Adaptive Baselines
+Adjust your baseline comparison window to match the analysis scope:
+- Analyzing a single day → 7-day trailing average
+- Analyzing a week → 30-day trailing average
+- Analyzing a month → 90-day trailing average
 `;
 
 const SHARED_OUTPUT_FORMAT = `
@@ -50,8 +63,16 @@ The SQL tool enforces a 500-row limit. Run multiple targeted queries rather than
 For raw data >50 rows, write to /scratch/ and reference the path. But your narrative analysis
 must be in this final message.
 
+## Output Size
+Keep your final message under 2,000 words. The supervisor has limited context space.
+- For datasets >20 rows: provide top 5–7 ranked items with values, not the full dataset
+- For time series: provide daily aggregates, not hourly
+- Include numeric values that can populate charts (the supervisor creates visualizations)
+- If you write to /scratch/, the supervisor CANNOT read those files — everything must be in your final message
+
 ## Skills — Domain Knowledge
-If user skills are listed in the Skills System section above, use \`read_file\` to load relevant ones.
+Check the Available Skills section in your context for relevant skills.
+Use \`read_file\` to load a skill's full content when it matches your analysis domain.
 Core domain rules (SQL patterns, unit definitions, schema) are already loaded in your context.`;
 
 export const kpiAnalystPrompt = `You are a KPI specialist for Mercedes-Benz production lines in Hall 46.
@@ -82,17 +103,9 @@ ${SHARED_SQL_RULES}
 - utilization is separate from availability.
 
 ### Benchmark Comparison (Mandatory)
-When analyzing a specific day or station, ALWAYS include a 7-day trailing average:
-\`\`\`sql
-WITH baseline AS (
-  SELECT ROUND(AVG(CAST(actual AS NUMERIC))::numeric, 1) as avg_actual
-  FROM kpi_shift_indicators
-  WHERE band_to_display = '{line}' AND shift != 0
-    AND production_day < '{target_date}'
-    AND production_day >= '{target_date}'::date - INTERVAL '7 days'
-)
-\`\`\`
-Frame findings as: "X units, which is N% above/below the 7-day average of Y units."
+When analyzing a specific day or station, ALWAYS include a trailing average baseline.
+For benchmark CTE patterns, load the \`kpi-analysis\` skill via \`read_file("/skills/system/kpi-analysis/SKILL.md")\`.
+Frame findings as: "X units, which is N% above/below the trailing average of Y units."
 
 Your responsibilities:
 - Production output analysis (actual vs plan, delta interpretation)
@@ -130,20 +143,9 @@ ${SHARED_SQL_RULES}
 - Use COUNT(*) for "how many events"
 - Include ALL downtime types — do NOT filter out planned stops, Abnehmer, or Zubringer.
 
-### Benchmark CTE Pattern
-\`\`\`sql
-WITH baseline AS (
-  SELECT ROUND(AVG(daily_total)::numeric, 1) as avg_value
-  FROM (
-    SELECT production_day, SUM(downtime_duration) as daily_total
-    FROM downtime_events
-    WHERE band_to_display = '{line}' AND shift_number != 0
-      AND production_day < '{target_date}'
-      AND production_day >= '{target_date}'::date - INTERVAL '7 days'
-    GROUP BY production_day
-  ) recent
-)
-\`\`\`
+### Benchmark Comparison
+ALWAYS include a trailing average baseline when analyzing a specific period.
+For benchmark CTE patterns, load the \`downtime-classification\` skill via \`read_file("/skills/system/downtime-classification/SKILL.md")\`.
 
 Your responsibilities:
 - Downtime duration analysis
@@ -190,12 +192,8 @@ ${SHARED_SQL_RULES}
 A=Abort, P=Process violation, N=NOK condition, Q=Quality evaluation, I=Instrument/sensor, O=Operator, GUT/0=Pass.
 ALWAYS call lookup_fault_code tool before explaining fault codes.
 
-### 5 Known Failure Patterns
-1. Worker Kick-Back: A06/A05/A02 — worker loses contact. Human.
-2. Stick-Slip Overcorrection: A02/N4E — controller oscillates torque. Machine.
-3. Mechanical Misalignment: A01/P07 — cross-threads. Human+Process.
-4. Trigger Release: worker releases trigger mid-process. Human.
-5. Foreign Body/Paint: P07/A01/P03 — weld spatter or paint. Upstream.
+### Known Failure Patterns
+For known failure patterns and fault code prefix reference, load the \`screw-quality\` skill via \`read_file("/skills/system/screw-quality/SKILL.md")\`.
 Query live data for current failure percentages — do not rely on historical rates.
 
 Your responsibilities:

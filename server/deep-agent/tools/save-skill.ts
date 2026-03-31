@@ -2,6 +2,21 @@ import { tool } from "@langchain/core/tools";
 import { z } from "zod";
 import { query } from "../../db/connection";
 
+interface SkillWriterEvent {
+  type: string;
+  status: string;
+  name?: string;
+  action?: string;
+  error?: string;
+}
+
+function emitWriter(config: Record<string, unknown>, event: SkillWriterEvent) {
+  const writer = config?.writer as ((ev: SkillWriterEvent) => void) | undefined;
+  if (typeof writer === "function") {
+    writer(event);
+  }
+}
+
 const SKILL_NAME_REGEX = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const MAX_SKILL_NAME_LENGTH = 64;
 
@@ -32,7 +47,8 @@ function validateSkillName(name: string): { valid: boolean; normalized: string; 
 
 export const saveUserSkill = tool(
   async ({ name, description, content }, config): Promise<string> => {
-    const ctx = (config as Record<string, unknown>)?.context as Record<string, unknown> | undefined;
+    const runtimeConfig = (config as unknown as Record<string, unknown>) || {};
+    const ctx = runtimeConfig?.context as Record<string, unknown> | undefined;
     const userId = (ctx?.userId as string) || "anonymous";
 
     const validation = validateSkillName(name);
@@ -57,6 +73,7 @@ export const saveUserSkill = tool(
           `UPDATE deep_user_skills SET description = $1, content = $2, updated_at = NOW() WHERE id = $3`,
           [description, content, skillId]
         );
+        emitWriter(runtimeConfig, { type: "skill_saved", status: "complete", name: skillName, action: "updated" });
         return JSON.stringify({
           success: true,
           action: "updated",
@@ -70,6 +87,7 @@ export const saveUserSkill = tool(
         `INSERT INTO deep_user_skills (user_id, name, description, content, created_at, updated_at) VALUES ($1, $2, $3, $4, NOW(), NOW()) RETURNING id`,
         [userId, skillName, description, content]
       );
+      emitWriter(runtimeConfig, { type: "skill_saved", status: "complete", name: skillName, action: "created" });
 
       return JSON.stringify({
         success: true,
