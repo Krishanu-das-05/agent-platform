@@ -199,15 +199,10 @@ Systematic investigation methodology for production issues.
   },
 ];
 
-function formatSkillContent(skill: SystemSkillData): string {
-  return skill.content;
-}
-
 export async function seedSystemSkills(): Promise<void> {
   const pool = getPool();
 
   for (const skill of SYSTEM_SKILLS) {
-    const formattedContent = formatSkillContent(skill);
     await pool.query(
       `INSERT INTO deep_system_skills (name, description, content, domain, version, active)
        VALUES ($1, $2, $3, $4, 1, true)
@@ -216,7 +211,7 @@ export async function seedSystemSkills(): Promise<void> {
          content = EXCLUDED.content,
          domain = EXCLUDED.domain,
          version = deep_system_skills.version + 1`,
-      [skill.name, skill.description, formattedContent, skill.domain]
+      [skill.name, skill.description, skill.content, skill.domain]
     );
   }
 

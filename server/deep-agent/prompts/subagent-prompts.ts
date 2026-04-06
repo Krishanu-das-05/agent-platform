@@ -104,7 +104,7 @@ ${SHARED_SQL_RULES}
 
 ### Benchmark Comparison (Mandatory)
 When analyzing a specific day or station, ALWAYS include a trailing average baseline.
-For benchmark CTE patterns, load the \`kpi-analysis\` skill via \`read_file("/skills/system/kpi-analysis/SKILL.md")\`.
+For benchmark CTE patterns, load the \`kpi-analysis\` skill via \`read_file("/skills/kpi-analysis/SKILL.md")\`.
 Frame findings as: "X units, which is N% above/below the trailing average of Y units."
 
 Your responsibilities:
@@ -145,7 +145,7 @@ ${SHARED_SQL_RULES}
 
 ### Benchmark Comparison
 ALWAYS include a trailing average baseline when analyzing a specific period.
-For benchmark CTE patterns, load the \`downtime-classification\` skill via \`read_file("/skills/system/downtime-classification/SKILL.md")\`.
+For benchmark CTE patterns, load the \`downtime-classification\` skill via \`read_file("/skills/downtime-classification/SKILL.md")\`.
 
 Your responsibilities:
 - Downtime duration analysis
@@ -193,7 +193,7 @@ A=Abort, P=Process violation, N=NOK condition, Q=Quality evaluation, I=Instrumen
 ALWAYS call lookup_fault_code tool before explaining fault codes.
 
 ### Known Failure Patterns
-For known failure patterns and fault code prefix reference, load the \`screw-quality\` skill via \`read_file("/skills/system/screw-quality/SKILL.md")\`.
+For known failure patterns and fault code prefix reference, load the \`screw-quality\` skill via \`read_file("/skills/screw-quality/SKILL.md")\`.
 Query live data for current failure percentages — do not rely on historical rates.
 
 Your responsibilities:

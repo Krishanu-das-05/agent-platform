@@ -253,20 +253,20 @@ export function registerDeepAgentWs(httpServer: Server): void {
           files[path] = createFileData(content);
         }
 
-        const systemSkillNames = Object.keys(systemSkillFiles).map(p => p.split("/")[3] || "");
-        ws.send(JSON.stringify({
-          type: "skills_loaded",
-          systemSkills: systemSkillNames,
-          userSkills: userSkillMeta.map(s => s.name),
-        }));
-        console.log(`[deep-agent-ws] Skills loaded: ${systemSkillNames.length} system, ${userSkillMeta.length} user`);
-
         ws.send(
           JSON.stringify({
             type: "stream_start",
             threadId: resolvedThreadId,
           })
         );
+
+        const systemSkillNames = Object.keys(systemSkillFiles).map(p => p.split("/")[2] || "");
+        ws.send(JSON.stringify({
+          type: "skills_loaded",
+          systemSkills: systemSkillNames,
+          userSkills: userSkillMeta.map(s => s.name),
+        }));
+        console.log(`[deep-agent-ws] Skills loaded: ${systemSkillNames.length} system, ${userSkillMeta.length} user`);
 
         const context = {
           userId: resolvedUserId,

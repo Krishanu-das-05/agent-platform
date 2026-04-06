@@ -45,11 +45,24 @@ export function SkillsPanel({ onClose }: { onClose: () => void }) {
 
   const userSkills = useQuery<{ skills: UserSkill[] }>({
     queryKey: ["/api/deep-agent/skills/user"],
+    queryFn: async () => {
+      const res = await fetch("/api/deep-agent/skills/user", {
+        headers: { "x-user-id": getUserId() },
+      });
+      if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
+      return res.json();
+    },
   });
 
   const createSkill = useMutation({
     mutationFn: async (data: { name: string; description: string; content: string }) => {
-      return apiRequest("POST", "/api/deep-agent/skills/user", data);
+      const res = await fetch("/api/deep-agent/skills/user", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-user-id": getUserId() },
+        body: JSON.stringify(data),
+      });
+      if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
+      return res;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/deep-agent/skills/user"] });
@@ -60,7 +73,13 @@ export function SkillsPanel({ onClose }: { onClose: () => void }) {
 
   const updateSkill = useMutation({
     mutationFn: async ({ id, ...data }: { id: number; name: string; description: string; content: string }) => {
-      return apiRequest("PUT", `/api/deep-agent/skills/user/${id}`, data);
+      const res = await fetch(`/api/deep-agent/skills/user/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "x-user-id": getUserId() },
+        body: JSON.stringify(data),
+      });
+      if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
+      return res;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/deep-agent/skills/user"] });
@@ -71,7 +90,12 @@ export function SkillsPanel({ onClose }: { onClose: () => void }) {
 
   const deleteSkill = useMutation({
     mutationFn: async (id: number) => {
-      return apiRequest("DELETE", `/api/deep-agent/skills/user/${id}`);
+      const res = await fetch(`/api/deep-agent/skills/user/${id}`, {
+        method: "DELETE",
+        headers: { "x-user-id": getUserId() },
+      });
+      if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
+      return res;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/deep-agent/skills/user"] });

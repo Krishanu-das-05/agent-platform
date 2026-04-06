@@ -8,6 +8,8 @@ import { getSchemaContext, buildSkillDirectoryListing } from "../context/schema-
 import { SYSTEM_SKILLS } from "../skills/seed-data";
 import { DEEP_AGENT_SEMANTIC_DICTIONARY } from "../context/semantic-dictionary";
 
+let cachedUserSkillMeta: Array<{ name: string; description: string }> = [];
+
 const FORBIDDEN_PATTERNS = [
   /\b(CREATE|ALTER|DROP|TRUNCATE|RENAME)\b/i,
   /\b(INSERT|UPDATE|DELETE|MERGE|UPSERT)\b/i,
@@ -226,19 +228,10 @@ export const schemaContextMiddleware = createMiddleware({
   name: "schemaContext",
   wrapModelCall: async (request, handler) => {
     const schemaBlock = await getSchemaContext();
-    const skillsListing = buildSkillDirectoryListing();
+    const skillsListing = buildSkillDirectoryListing(cachedUserSkillMeta);
     const contextBlock = "\n\n" + schemaBlock + "\n\n" + DEEP_AGENT_SEMANTIC_DICTIONARY + "\n\n" + skillsListing;
     const currentPrompt = request.systemPrompt ?? "";
     return handler({ ...request, systemPrompt: currentPrompt + contextBlock });
-  },
-});
-
-export const skillsContextMiddleware = createMiddleware({
-  name: "skillsContext",
-  wrapModelCall: async (request, handler) => {
-    const listing = buildSkillDirectoryListing();
-    const currentPrompt = request.systemPrompt ?? "";
-    return handler({ ...request, systemPrompt: currentPrompt + "\n\n" + listing });
   },
 });
 
@@ -246,7 +239,7 @@ export function loadSystemSkillFiles(): Record<string, string> {
   const files: Record<string, string> = {};
   for (const skill of SYSTEM_SKILLS) {
     const safeDesc = JSON.stringify(skill.description);
-    files[`/skills/system/${skill.name}/SKILL.md`] =
+    files[`/skills/${skill.name}/SKILL.md`] =
       `---\nname: ${skill.name}\ndescription: ${safeDesc}\ndomain: ${skill.domain}\n---\n\n${skill.content}`;
   }
   return files;
@@ -275,6 +268,7 @@ export async function loadSkillFiles(
     }
   }
 
+  cachedUserSkillMeta = userSkillMeta;
   return { files, userSkillMeta };
 }
 
@@ -290,7 +284,6 @@ export const SUPERVISOR_MIDDLEWARE = [
 
 export const SUBAGENT_MIDDLEWARE = [
   schemaContextMiddleware,
-  skillsContextMiddleware,
   sqlGuardrailMiddleware,
   deepAgentToolRetry,
 ];
