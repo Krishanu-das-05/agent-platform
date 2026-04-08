@@ -89,6 +89,11 @@ export function createModelWithFallbacks(
     `maxRetries=3, maxConcurrency=${MODEL_MAX_CONCURRENCY}`
   );
 
+  // Note: .withFallbacks() returns RunnableWithFallbacks which lacks bindTools(),
+  // breaking LangChain agent tool binding. Resilience is handled by maxRetries=3
+  // on each model instance (automatic retry with exponential backoff on 429/500/503).
+  // getFallbackModels() is kept for future use when LangChain supports fallback
+  // models with tool binding.
   return primary;
 }
 
@@ -96,6 +101,7 @@ export function createModel(
   role: ModelRole,
   options?: { reasoningEffort?: ReasoningEffort; modelOverride?: string }
 ): ChatOpenAI | AzureChatOpenAI {
+  console.log(`[deep-agent] ENV CHECK: DEEP_AZURE_OPENAI_ENDPOINT=${process.env.DEEP_AZURE_OPENAI_ENDPOINT ? 'SET' : 'UNSET'}, DEEP_AZURE_OPENAI_API_KEY=${process.env.DEEP_AZURE_OPENAI_API_KEY ? 'SET' : 'UNSET'}, DEEP_AGENT_MODEL=${process.env.DEEP_AGENT_MODEL || '(unset)'}`);
   const roleConfig = MODEL_CONFIG[role];
   const modelName = options?.modelOverride || roleConfig.model;
   const effort = options?.reasoningEffort || "medium";

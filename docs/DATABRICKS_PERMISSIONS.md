@@ -96,6 +96,23 @@ GRANT ALL PRIVILEGES ON TABLE public.copilot_threads TO "3d93ab55-af41-4d15-9c3b
 GRANT USAGE, SELECT ON SEQUENCE copilot_threads_id_seq TO "3d93ab55-af41-4d15-9c3b-e8b78099dac8";
 ```
 
+## 4b. Deep Agent Threads Table
+
+```sql
+CREATE TABLE IF NOT EXISTS public.deep_agent_threads (
+  id SERIAL PRIMARY KEY,
+  thread_id TEXT NOT NULL UNIQUE,
+  user_id TEXT,
+  title TEXT DEFAULT 'New Thread',
+  preview TEXT DEFAULT '',
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+GRANT ALL PRIVILEGES ON TABLE public.deep_agent_threads TO "3d93ab55-af41-4d15-9c3b-e8b78099dac8";
+GRANT USAGE, SELECT ON SEQUENCE deep_agent_threads_id_seq TO "3d93ab55-af41-4d15-9c3b-e8b78099dac8";
+```
+
 ## 5. Quick Reference — Run All at Once
 
 Copy and paste this entire block to grant all permissions in one go:

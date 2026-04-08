@@ -160,8 +160,11 @@ The app auto-detects its environment at startup. No config flag needed.
 | Detection | How | Result |
 |-----------|-----|--------|
 | **Databricks** | `DATABRICKS_HOST` env var exists | Uses OAuth token auth for database |
-| **Azure OpenAI** | `AZURE_OPENAI_ENDPOINT` env var exists | Creates `AzureChatOpenAI` |
+| **Azure OpenAI** | `AZURE_OPENAI_ENDPOINT` or `LLM_PROVIDER=azure_openai` | Creates `AzureChatOpenAI` for Copilot |
+| **Deep Agent v1** | `DEEP_AZURE_OPENAI_ENDPOINT` + `DEEP_AZURE_OPENAI_API_KEY` set | Creates `ChatOpenAI` with v1 baseURL for Deep Agent (gpt-5.x with reasoning) |
+| **Deep Agent fallback** | `DEEP_*` vars unset | Deep Agent uses `AZURE_OPENAI_DEPLOYMENT` (typically gpt-4.1, no reasoning) |
 | **Standard OpenAI** | No `AZURE_OPENAI_ENDPOINT` | Creates `ChatOpenAI` with `AI_INTEGRATIONS_OPENAI_*` |
+| **Auth provider** | `DATABRICKS_HOST` → `databricks`, `WEBSITE_SITE_NAME` → `custom`, else `none` | Controls user identity resolution and thread ownership |
 
 ### Startup Config Log
 
@@ -200,12 +203,21 @@ If anything is wrong, this log tells you exactly what's missing or misconfigured
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `DATABASE_URL` | Yes | — | PostgreSQL connection string |
-| `AZURE_OPENAI_ENDPOINT` | Yes | — | Azure OpenAI resource URL (no trailing slash) |
+| `AZURE_OPENAI_ENDPOINT` | Yes | — | Azure OpenAI resource URL (Copilot endpoint) |
 | `AZURE_OPENAI_API_KEY` | Yes | — | Azure OpenAI API key |
 | `AZURE_OPENAI_DEPLOYMENT` | No | `gpt-4.1` | Azure deployment name |
 | `AZURE_OPENAI_API_VERSION` | No | `2024-12-01-preview` | Azure API version |
+| `LLM_PROVIDER` | No | auto-detected | Force `azure_openai` or `openai` |
+| `DEEP_AZURE_OPENAI_ENDPOINT` | No | — | Separate Azure endpoint for Deep Agent reasoning models |
+| `DEEP_AZURE_OPENAI_API_KEY` | No | — | API key for the Deep Agent endpoint |
+| `DEEP_AGENT_MODEL` | No | `gpt-5.2` | Deep Agent supervisor model |
+| `DEEP_SUBAGENT_MODEL` | No | `gpt-5.2` | Deep Agent subagent model |
+| `DEEP_SUMMARIZER_MODEL` | No | `gpt-4.1-mini` | Deep Agent summarizer model |
+| `AGENT_DATA_SCHEMA` | No | `factorymind_hall46` | PostgreSQL schema for agent data queries |
 | `PORT` | No | `5000` | Server port |
 | `NODE_ENV` | No | `development` | Environment mode |
+
+> **Note**: If `DEEP_AZURE_OPENAI_ENDPOINT` is set, the Deep Agent uses it as a ChatOpenAI v1 endpoint with the model name from `DEEP_AGENT_MODEL`. If unset, it falls back to the `AZURE_OPENAI_*` endpoint with `AZURE_OPENAI_DEPLOYMENT` — which is typically `gpt-4.1` (no reasoning).
 
 ### Databricks Apps (`app.yaml` + auto-injected)
 
@@ -215,10 +227,19 @@ If anything is wrong, this log tells you exactly what's missing or misconfigured
 |----------|-------|
 | `PORT` | `8000` |
 | `NODE_ENV` | `production` |
-| `AZURE_OPENAI_ENDPOINT` | Your Azure endpoint |
-| `AZURE_OPENAI_API_KEY` | Your Azure API key |
+| `AZURE_OPENAI_ENDPOINT` | Your Copilot Azure endpoint |
+| `AZURE_OPENAI_API_KEY` | Your Copilot API key |
 | `AZURE_OPENAI_DEPLOYMENT` | `gpt-4.1` |
 | `AZURE_OPENAI_API_VERSION` | `2024-12-01-preview` |
+| `LLM_PROVIDER` | `azure_openai` |
+| `DEEP_AZURE_OPENAI_ENDPOINT` | Your Deep Agent Azure endpoint (reasoning models) |
+| `DEEP_AZURE_OPENAI_API_KEY` | Your Deep Agent API key |
+| `DEEP_AGENT_MODEL` | `gpt-5.4` |
+| `DEEP_SUBAGENT_MODEL` | `gpt-5.4` |
+| `DEEP_SUMMARIZER_MODEL` | `gpt-5.4` |
+| `AGENT_DATA_SCHEMA` | `factorymind_hall46` |
+
+> **Important**: `app.yaml` must NOT be in `.gitignore` or `databricks sync` will skip it. See [DATABRICKS_DEPLOY.md](./DATABRICKS_DEPLOY.md#step-3-verify-gitignore-exclusions).
 
 **Auto-injected by Databricks (do NOT set manually):**
 

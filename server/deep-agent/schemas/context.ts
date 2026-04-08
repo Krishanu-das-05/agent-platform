@@ -9,6 +9,7 @@ export const userContextSchema = z.object({
   currentPage: z.string().optional(),
   language: z.string().optional(),
   reasoningEffort: z.enum(["low", "medium", "high"]).optional(),
+  _userSkillMeta: z.array(z.object({ name: z.string(), description: z.string() })).optional(),
 });
 
 export type UserContext = z.infer<typeof userContextSchema>;

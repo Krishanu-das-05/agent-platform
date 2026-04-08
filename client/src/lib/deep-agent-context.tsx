@@ -832,11 +832,13 @@ export function DeepAgentProvider({ children }: { children: ReactNode }) {
       };
 
       ws.onerror = () => {
+        if (wsRef.current !== ws) return; // stale WS — ignore
         setError("Connection error. Please try again.");
         setIsStreaming(false);
       };
 
       ws.onclose = () => {
+        if (wsRef.current !== ws) return; // stale WS — ignore
         setIsStreaming(false);
       };
     },

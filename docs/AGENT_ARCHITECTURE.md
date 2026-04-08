@@ -1,6 +1,6 @@
 # FactoryMind -- AI Agent Architecture
 
-> Last updated: 2026-02-16
+> Last updated: 2026-04-08
 
 ## Pipeline Overview
 
@@ -602,6 +602,106 @@ All non-`messages` fields use replace semantics (`reducer: (_, next) => next`). 
 
 ---
 
+## Deep Agent Architecture
+
+> Added 2026-04-08 — covers the multi-agent "Deep Analysis" system.
+
+The Deep Agent is a **separate** LangGraph agent pipeline for complex, multi-step investigations. It uses a supervisor + subagent architecture with WebSocket streaming.
+
+### Supervisor + Subagent Pattern
+
+```
+User Question → Supervisor (gpt-5.4) → delegates tasks → Subagents (parallel) → Supervisor synthesizes → Structured Response
+```
+
+- **Supervisor**: Plans the investigation, delegates to subagents, synthesizes findings
+- **Subagents**: `kpi_analyst`, `downtime_analyst`, `screwing_agent`, `general-purpose`
+- Each subagent has its own SQL tools and system prompt
+- Subagents run in parallel when tasks are independent
+
+**Files**: `server/deep-agent/harness/agent.ts` (graph), `server/deep-agent/subagents/definitions.ts` (subagent config)
+
+### Model Configuration
+
+The Deep Agent uses a **dual-endpoint** model setup:
+
+| Role | Model | Endpoint | Reasoning |
+|------|-------|----------|----------|
+| Supervisor | gpt-5.4 | `DEEP_AZURE_OPENAI_ENDPOINT` (Sweden) | Yes (`effort: medium, summary: auto`) |
+| Subagents | gpt-5.4 | `DEEP_AZURE_OPENAI_ENDPOINT` (Sweden) | Yes (`effort: low`) |
+| Summarizer | gpt-5.4 | `DEEP_AZURE_OPENAI_ENDPOINT` (Sweden) | Yes |
+| Copilot | gpt-4.1 | `AZURE_OPENAI_ENDPOINT` (West Europe) | No |
+
+If `DEEP_AZURE_OPENAI_ENDPOINT` is unset, falls back to `AZURE_OPENAI_DEPLOYMENT` (typically `gpt-4.1`, no reasoning).
+
+**File**: `server/deep-agent/config/models.ts`
+
+### WebSocket Streaming Protocol
+
+**Endpoint**: `ws://host/api/deep-agent/ws`
+
+| Event Type | Direction | Description |
+|------------|-----------|------------|
+| `stream_start` | Server → Client | Analysis begun |
+| `skills_loaded` | Server → Client | System + user skills loaded |
+| `messages` | Server → Client | AI text chunks (throttled to 150ms batches) |
+| `reasoning` | Server → Client | Model reasoning/thinking tokens |
+| `subagent_start` | Server → Client | Subagent launched with task description |
+| `subagent_end` | Server → Client | Subagent completed |
+| `tool_start/end` | Server → Client | SQL tool execution start/complete |
+| `response` | Server → Client | Final structured response (blocks) |
+| `stream_end` | Server → Client | Stream complete with stats |
+| `heartbeat` | Server → Client | Keep-alive every 10s |
+| `error` | Server → Client | Error message |
+
+**Proxy optimizations** (for Databricks Apps reverse proxy):
+- `perMessageDeflate: false` — disables WebSocket compression
+- `setNoDelay(true)` — disables TCP Nagle's algorithm
+- 150ms chunk throttling — batches tiny AI message chunks
+
+**File**: `server/deep-agent/routes.ts`
+
+### Client-Side Rendering
+
+The client manages Deep Agent state via React context (`deep-agent-context.tsx`):
+- Subagent cards with status badges
+- Investigation timeline with phases (Planning → Investigation → Synthesis)
+- Reasoning trace (expandable thinking steps per subagent)
+- Tool progress indicators (SQL query execution)
+- Research plan checklist
+
+**Key files**: `client/src/lib/deep-agent-context.tsx`, `client/src/components/deep-agent/deep-agent-panel.tsx`, `client/src/components/deep-agent/investigation-timeline.tsx`
+
+### Skill System
+
+- **System skills** (6): SQL rules, cross-domain correlation, diagnostic heuristics, downtime/KPI/screw analysis
+- **User skills**: Saved from previous investigations via `save_skill` tool, loaded per-request
+- Skills injected as context files into the supervisor prompt
+
+**Files**: `server/deep-agent/skills/seed-data.ts`, `server/deep-agent/tools/save-skill.ts`
+
+---
+
+## Authentication & Identity
+
+> Added 2026-04-08
+
+**File**: `server/auth/identity.ts`
+
+Pluggable identity resolution with auto-detection:
+
+| Provider | Detection | Header | Used In |
+|----------|-----------|--------|--------|
+| `databricks` | `DATABRICKS_HOST` env var | `X-Forwarded-Email` / `X-Forwarded-User` | Production |
+| `custom` | `WEBSITE_SITE_NAME` env var | Configurable (`AUTH_HEADER_EMAIL`) | Azure App Service |
+| `none` | Default | `x-user-id` from client | Local dev |
+
+**Thread ownership**: When auth is active (`detectAuthProvider() !== "none"`), thread operations (read state, delete, list) are scoped to the authenticated user. When auth is `none`, ownership checks are skipped.
+
+**API**: `GET /api/auth/me` returns `{ userId, displayName, source }`.
+
+---
+
 ## Key Files Summary
 
 | File | Purpose |
@@ -617,4 +717,13 @@ All non-`messages` fields use replace semantics (`reducer: (_, next) => next`). 
 | `server/agent/tools/execute-sql.ts` | SQL validation (SELECT-only, table whitelist, forbidden patterns), row limits, timeout |
 | `server/agent/issue-scanner.ts` | 8 diagnostic queries (parallel), AI-powered ranking (gpt-4.1-mini), 5-min caching |
 | `server/agent/utils.ts` | Message sanitization utilities |
+| `server/deep-agent/routes.ts` | Deep Agent WebSocket server, stream event serialization, chunk throttling |
+| `server/deep-agent/harness/agent.ts` | Deep Agent LangGraph graph definition, supervisor + subagent orchestration |
+| `server/deep-agent/harness/middleware.ts` | Tool call patching, skill injection, human-in-the-loop middleware |
+| `server/deep-agent/config/models.ts` | Dual-endpoint model creation, reasoning model detection, fallback logic |
+| `server/deep-agent/subagents/definitions.ts` | KPI, downtime, screwing subagent configs with domain-specific tools |
+| `server/deep-agent/schemas/response.ts` | Zod schema for Deep Agent structured responses |
+| `server/auth/identity.ts` | Auth provider abstraction (databricks/custom/none), `resolveUserId()` |
+| `client/src/lib/deep-agent-context.tsx` | React context for Deep Agent state, WebSocket management, stream event processing |
+| `client/src/components/deep-agent/investigation-timeline.tsx` | Investigation timeline UI with phases, subagent sections, reasoning bubbles |
 | `docs/SCREW_KNOWLEDGE.md` | Fault code taxonomy (20+ codes), failure patterns, station layout, root cause heuristics |

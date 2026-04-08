@@ -85,7 +85,27 @@ export function getProgressIcon(step: string) {
   }
 }
 
+let _serverUserId: string | null = null;
+let _initDone = false;
+
+export async function initIdentity(): Promise<void> {
+  if (_initDone) return;
+  try {
+    const res = await fetch("/api/auth/me");
+    if (res.ok) {
+      const data = await res.json();
+      if (data.userId && typeof data.userId === "string") {
+        _serverUserId = data.userId;
+      }
+    }
+  } catch {
+    // Server not reachable or endpoint missing — fall through to localStorage
+  }
+  _initDone = true;
+}
+
 export function getUserId(): string {
+  if (_serverUserId) return _serverUserId;
   let userId = localStorage.getItem("copilot_user_id");
   if (!userId) {
     userId = crypto.randomUUID();

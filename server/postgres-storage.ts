@@ -380,22 +380,40 @@ export class PostgresStorage implements IStorage {
     return result.rows;
   }
 
-  async deleteThread(threadId: string): Promise<void> {
-    await query<Record<string, unknown>>(`DELETE FROM copilot_threads WHERE thread_id = $1`, [threadId]);
+  async deleteThread(threadId: string, userId?: string): Promise<void> {
+    if (userId) {
+      await query<Record<string, unknown>>(`DELETE FROM copilot_threads WHERE thread_id = $1 AND user_id = $2`, [threadId, userId]);
+    } else {
+      await query<Record<string, unknown>>(`DELETE FROM copilot_threads WHERE thread_id = $1`, [threadId]);
+    }
   }
 
-  async updateThreadPreview(threadId: string, preview: string): Promise<void> {
-    await query<Record<string, unknown>>(
-      `UPDATE copilot_threads SET message_preview = $1, updated_at = NOW() WHERE thread_id = $2`,
-      [preview, threadId]
-    );
+  async updateThreadPreview(threadId: string, preview: string, userId?: string): Promise<void> {
+    if (userId) {
+      await query<Record<string, unknown>>(
+        `UPDATE copilot_threads SET message_preview = $1, updated_at = NOW() WHERE thread_id = $2 AND user_id = $3`,
+        [preview, threadId, userId]
+      );
+    } else {
+      await query<Record<string, unknown>>(
+        `UPDATE copilot_threads SET message_preview = $1, updated_at = NOW() WHERE thread_id = $2`,
+        [preview, threadId]
+      );
+    }
   }
 
-  async updateThreadTitle(threadId: string, title: string): Promise<void> {
-    await query<Record<string, unknown>>(
-      `UPDATE copilot_threads SET title = $1, updated_at = NOW() WHERE thread_id = $2`,
-      [title, threadId]
-    );
+  async updateThreadTitle(threadId: string, title: string, userId?: string): Promise<void> {
+    if (userId) {
+      await query<Record<string, unknown>>(
+        `UPDATE copilot_threads SET title = $1, updated_at = NOW() WHERE thread_id = $2 AND user_id = $3`,
+        [title, threadId, userId]
+      );
+    } else {
+      await query<Record<string, unknown>>(
+        `UPDATE copilot_threads SET title = $1, updated_at = NOW() WHERE thread_id = $2`,
+        [title, threadId]
+      );
+    }
   }
 
   async getThreadTitle(threadId: string): Promise<string | null> {

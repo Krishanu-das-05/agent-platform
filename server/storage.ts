@@ -130,9 +130,9 @@ export interface IStorage {
 
   createThread(threadId: string, userId: string): Promise<void>;
   listThreads(userId: string): Promise<CopilotThread[]>;
-  deleteThread(threadId: string): Promise<void>;
-  updateThreadPreview(threadId: string, preview: string): Promise<void>;
-  updateThreadTitle(threadId: string, title: string): Promise<void>;
+  deleteThread(threadId: string, userId?: string): Promise<void>;
+  updateThreadPreview(threadId: string, preview: string, userId?: string): Promise<void>;
+  updateThreadTitle(threadId: string, title: string, userId?: string): Promise<void>;
   getThreadTitle(threadId: string): Promise<string | null>;
 
   loadData(): Promise<void>;

@@ -142,12 +142,98 @@ This document records major technical decisions for the FactoryMind project, pro
 
 ---
 
+### 6. Deep Agent Dual-Endpoint Model Configuration
+**Date**: April 2026  
+**Status**: Active
+
+**Context**: The Deep Agent requires gpt-5.x reasoning models for thinking traces and supervisor planning. The primary Azure OpenAI resource (West Europe) only has gpt-4.1 deployed.
+
+**Decision**: Support a **second Azure OpenAI endpoint** (`DEEP_AZURE_OPENAI_ENDPOINT`) specifically for the Deep Agent. When set, models are created via `ChatOpenAI` with OpenAI-compatible v1 baseURL. When unset, falls back to `AzureChatOpenAI` with the primary endpoint.
+
+**Rationale**:
+- gpt-5.x deployments may be on a different Azure region (Sweden Central) due to availability
+- Copilot (gpt-4.1) and Deep Agent (gpt-5.4) have different cost/latency profiles
+- Fallback behavior ensures the app runs even without the reasoning endpoint (just without reasoning traces)
+
+**Implementation**: `server/deep-agent/config/models.ts` — `createModel()` checks `DEEP_AZURE_OPENAI_ENDPOINT` first, falls back to `AZURE_OPENAI_*`.
+
+---
+
+### 7. WebSocket Streaming for Deep Agent (vs SSE for Copilot)
+**Date**: March 2026  
+**Status**: Active
+
+**Context**: The Deep Agent runs multi-minute analyses with supervisor + subagent orchestration. SSE (used by Copilot) is unidirectional and doesn't support mid-stream interaction.
+
+**Decision**: Use WebSocket for Deep Agent streaming. Each question opens a new WebSocket connection. Events include: `stream_start`, `messages`, `reasoning`, `subagent_start/end`, `tool_start/end`, `response`, `stream_end`, `heartbeat`.
+
+**Rationale**:
+- Bidirectional communication enables future mid-stream clarifications and checkpoints
+- WebSocket supports heartbeats to keep connections alive through proxies
+- Different protocol from Copilot SSE avoids coupling the two systems
+
+**Implementation**: `server/deep-agent/routes.ts` — WebSocketServer with `perMessageDeflate: false`, `setNoDelay(true)`, and 150ms chunk throttling for proxy compatibility.
+
+---
+
+### 8. Auth Provider Abstraction
+**Date**: March 2026  
+**Status**: Active
+
+**Context**: The app runs in three environments with different identity mechanisms: Databricks (proxy headers), Azure App Service (custom headers), local dev (no auth).
+
+**Decision**: Pluggable auth provider with auto-detection:
+- `databricks` — reads `X-Forwarded-Email` / `X-Forwarded-User` headers
+- `custom` — reads configurable headers (e.g. `X-MS-CLIENT-PRINCIPAL-NAME`)
+- `none` — reads `x-user-id` from client (localStorage UUID)
+
+**Rationale**:
+- Fail-open for local dev: browser WebSocket API cannot send custom headers, so auth is skipped when `detectAuthProvider() === "none"`
+- Thread ownership enforced only when auth is active (prod/staging)
+- Single `resolveUserId(req)` function used everywhere server-side
+
+**Implementation**: `server/auth/identity.ts`
+
+---
+
+### 9. WebSocket Chunk Throttling for Proxy Environments
+**Date**: April 2026  
+**Status**: Active
+
+**Context**: On Databricks Apps deployment, the reverse proxy buffers small WebSocket frames. The server sends 900-2000+ tiny frames per question (most 1-3 chars each). The proxy batches these, so the client sees nothing until the stream ends.
+
+**Decision**: Implement server-side chunk throttling:
+- Accumulate tiny AI message chunks in a buffer
+- Flush every 150ms as a single merged message
+- Non-chunk events (subagent start/end, tool events) sent immediately and trigger a flush
+- Disable TCP Nagle's algorithm (`setNoDelay(true)`) and WebSocket compression (`perMessageDeflate: false`)
+
+**Rationale**:
+- Reduces frame count by ~10x without adding perceptible latency
+- Works with any reverse proxy without proxy-specific configuration
+- Combined with Nagle disable and compression disable, frames reach the client promptly
+
+**Implementation**: `server/deep-agent/routes.ts` — `flushChunkBuffer()` and `CHUNK_FLUSH_INTERVAL = 150`.
+
+---
+
+### 10. app.yaml Must Not Be Gitignored
+**Date**: April 2026  
+**Status**: Active
+
+**Context**: `app.yaml` was added to `.gitignore` (likely to avoid committing secrets). This caused `databricks sync` to skip it. The workspace retained a stale `app.yaml` missing `DEEP_*` env vars, and deployments silently used the old config.
+
+**Decision**: `app.yaml` must NOT be in `.gitignore`. It must be synced to the workspace so `databricks apps deploy` reads the latest env vars.
+
+**Rationale**:
+- `databricks sync` respects `.gitignore` — no workaround exists short of removing the entry
+- Secrets in `app.yaml` should be managed via Databricks secrets or CI/CD, not `.gitignore`
+- The failure mode is silent: env vars are simply UNSET, causing fallback behavior with no error
+
+---
+
 ## Future Decisions (To Be Made)
 
 ### Q-Stops and PLC Migration to PostgreSQL
 **Status**: Pending  
 **Context**: Currently stored in CSV, could benefit from PostgreSQL for filtering and joins.
-
-### AI Agent Integration Architecture
-**Status**: Pending  
-**Context**: Need to decide on agent framework, tool definitions, and memory patterns.

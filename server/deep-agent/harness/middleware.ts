@@ -88,7 +88,7 @@ function validateTableAccess(sql: string, toolName: string): { valid: boolean; e
 
   const referencedForbidden: string[] = [];
   for (const table of ALL_DOMAIN_TABLES) {
-    if (!allowed.includes(table) && referencesTable(sql, table)) {
+    if (!allowed.includes(table) && sqlContainsIdentifier(sql, table)) {
       referencedForbidden.push(table);
     }
   }
@@ -105,7 +105,7 @@ function validateTableAccess(sql: string, toolName: string): { valid: boolean; e
   const forbidden = TOOL_FORBIDDEN_COLUMNS[toolName];
   if (forbidden) {
     for (const { col, table } of forbidden) {
-      if (referencesTable(sql, col)) {
+      if (sqlContainsIdentifier(sql, col)) {
         return {
           valid: false,
           error: `Domain violation: column "${col}" belongs to ${table}, not ${allowed.join(", ")}. ` +
@@ -127,8 +127,8 @@ function appendLimit(sql: string): string {
   return `${trimmed} LIMIT ${MAX_LIMIT}`;
 }
 
-function referencesTable(sql: string, tableName: string): boolean {
-  const pattern = new RegExp(`\\b${tableName}\\b`, "i");
+function sqlContainsIdentifier(sql: string, identifier: string): boolean {
+  const pattern = new RegExp(`\\b${identifier}\\b`, "i");
   return pattern.test(sql);
 }
 
@@ -173,7 +173,7 @@ export const sqlGuardrailMiddleware = createMiddleware({
       });
     }
 
-    if (referencesTable(query, "screw_measurements") && !hasWhereClause(query)) {
+    if (sqlContainsIdentifier(query, "screw_measurements") && !hasWhereClause(query)) {
       return new ToolMessage({
         content:
           "SQL guardrail blocked: Queries on screw_measurements MUST include a WHERE clause to avoid scanning all rows. " +
@@ -199,7 +199,7 @@ export const sqlGuardrailMiddleware = createMiddleware({
 export const userContextMiddleware = createMiddleware({
   name: "userContext",
   wrapModelCall: async (request, handler) => {
-    const runtime = (request as Record<string, unknown>).runtime as Record<string, unknown> | undefined;
+    const runtime = (request as unknown as Record<string, unknown>).runtime as Record<string, unknown> | undefined;
     const ctx = runtime?.context as Record<string, unknown> | undefined;
     if (!ctx) {
       return handler(request);
@@ -228,7 +228,12 @@ export const schemaContextMiddleware = createMiddleware({
   name: "schemaContext",
   wrapModelCall: async (request, handler) => {
     const schemaBlock = await getSchemaContext();
-    const skillsListing = buildSkillDirectoryListing(cachedUserSkillMeta);
+
+    const runtime = (request as unknown as Record<string, unknown>).runtime as Record<string, unknown> | undefined;
+    const ctx = runtime?.context as Record<string, unknown> | undefined;
+    const perRequestSkillMeta = ctx?._userSkillMeta as Array<{ name: string; description: string }> | undefined;
+
+    const skillsListing = buildSkillDirectoryListing(perRequestSkillMeta || cachedUserSkillMeta);
     const contextBlock = "\n\n" + schemaBlock + "\n\n" + DEEP_AGENT_SEMANTIC_DICTIONARY + "\n\n" + skillsListing;
     const currentPrompt = request.systemPrompt ?? "";
     return handler({ ...request, systemPrompt: currentPrompt + contextBlock });

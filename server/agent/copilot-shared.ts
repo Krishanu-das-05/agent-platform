@@ -18,7 +18,7 @@ export interface GraphState {
   };
 }
 
-export async function generateThreadTitleAsync(threadId: string, userMessage: string) {
+export async function generateThreadTitleAsync(threadId: string, userMessage: string, userId?: string) {
   const currentTitle = await storage.getThreadTitle(threadId);
   if (currentTitle && currentTitle !== "New conversation") return;
 
@@ -37,7 +37,7 @@ export async function generateThreadTitleAsync(threadId: string, userMessage: st
       ? response.content.trim().replace(/^["']|["']$/g, "").substring(0, 100)
       : "New conversation";
 
-    await storage.updateThreadTitle(threadId, title);
+    await storage.updateThreadTitle(threadId, title, userId);
   } catch (error) {
     console.error("Async title generation error:", error);
   }

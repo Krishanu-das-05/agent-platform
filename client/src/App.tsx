@@ -7,6 +7,7 @@ import { ThemeProvider } from "@/lib/theme";
 import { VarianceProvider, useVariance } from "@/lib/variance-context";
 import { CopilotProvider, useCopilot } from "@/lib/copilot-context";
 import { DeepAgentProvider } from "@/lib/deep-agent-context";
+import { initIdentity } from "@/lib/copilot-utils";
 import { GlobalHeader } from "@/components/layout/global-header";
 import { PageLayout } from "@/components/layout/page-layout";
 import CalendarView from "@/pages/calendar-view";
@@ -15,6 +16,11 @@ import InsightsView from "@/pages/insights-view";
 import CompareView from "@/pages/compare-view";
 import NotFound from "@/pages/not-found";
 import { useEffect } from "react";
+
+// Initialize identity resolution before React renders
+// In production (Databricks/Azure), fetches real user from proxy headers
+// In local dev, falls through to localStorage UUID
+initIdentity();
 
 function RenderModeSync() {
   const [location] = useLocation();

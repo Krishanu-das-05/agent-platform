@@ -1,9 +1,10 @@
 import { WebSocketServer, WebSocket } from "ws";
 import type { Server } from "http";
 import type { IncomingMessage } from "http";
+import { resolveUserId, detectAuthProvider } from "../auth/identity";
 import { HumanMessage } from "@langchain/core/messages";
 import { getCompiledGraph } from "./graph";
-import { markStreamActive, markStreamDone } from "../db/connection";
+import { markStreamActive, markStreamDone, query as dbQuery } from "../db/connection";
 import { storage } from "../postgres-storage";
 import { getMessageTypeStr, generateThreadTitleAsync, type GraphState } from "./copilot-shared";
 import { MODEL_PRESETS, DEFAULT_MODEL_PRESET, AGENT_CONFIG } from "./config";
@@ -16,6 +17,7 @@ function safeSend(ws: WebSocket, type: string, data: unknown): void {
 }
 
 async function handleCopilotConnection(ws: WebSocket, _req: IncomingMessage): Promise<void> {
+  const wsResolvedUserId = resolveUserId(_req);
   let clientDisconnected = false;
   let pipelineRunning = false;
   let keepaliveTimer: ReturnType<typeof setInterval> | null = null;
@@ -49,7 +51,7 @@ async function handleCopilotConnection(ws: WebSocket, _req: IncomingMessage): Pr
       threadId = parsed.threadId;
       message = parsed.message;
       userContext = parsed.userContext || null;
-      userId = parsed.userId || "anonymous";
+      userId = wsResolvedUserId !== "anonymous" ? wsResolvedUserId : (parsed.userId || "anonymous");
       const rawPreset = parsed.modelPreset || DEFAULT_MODEL_PRESET;
       modelPreset = MODEL_PRESETS[rawPreset] ? rawPreset : DEFAULT_MODEL_PRESET;
 
@@ -62,6 +64,24 @@ async function handleCopilotConnection(ws: WebSocket, _req: IncomingMessage): Pr
       safeSend(ws, "error", { error: "Invalid JSON message" });
       ws.close(1008);
       return;
+    }
+
+    // Authorization: verify thread belongs to this user (skip in local dev, fail open on DB error)
+    if (detectAuthProvider() !== "none") {
+      try {
+        const ownerCheck = await dbQuery<{ user_id: string }>(
+          `SELECT user_id FROM copilot_threads WHERE thread_id = $1`,
+          [threadId]
+        );
+        if (ownerCheck.rows.length > 0 && ownerCheck.rows[0].user_id !== userId) {
+          safeSend(ws, "error", { error: "Thread not found or access denied" });
+          console.warn(`[copilot-ws] Ownership denied: thread=${threadId} requester=${userId}`);
+          ws.close(1008);
+          return;
+        }
+      } catch (authCheckErr) {
+        console.warn("[copilot-ws] Ownership check failed (proceeding):", authCheckErr instanceof Error ? authCheckErr.message : authCheckErr);
+      }
     }
 
     if (pipelineRunning) {
@@ -113,7 +133,7 @@ async function handleCopilotConnection(ws: WebSocket, _req: IncomingMessage): Pr
 
     try {
       const preview = message.substring(0, 100);
-      await storage.updateThreadPreview(threadId, preview);
+      await storage.updateThreadPreview(threadId, preview, userId);
 
       const timeoutPromise = new Promise<never>((_, reject) => {
         timeoutTimer = setTimeout(() => {
@@ -186,7 +206,7 @@ async function handleCopilotConnection(ws: WebSocket, _req: IncomingMessage): Pr
         ws.close(1000);
       }
 
-      generateThreadTitleAsync(threadId, message).catch((err) =>
+      generateThreadTitleAsync(threadId, message, userId).catch((err) =>
         console.error("[copilot-ws] Async title generation failed:", err)
       );
     } catch (error: unknown) {

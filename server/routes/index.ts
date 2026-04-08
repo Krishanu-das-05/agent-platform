@@ -1,6 +1,7 @@
-import type { Express } from "express";
+import type { Express, Request, Response } from "express";
 import type { Server } from "http";
 import { storage } from "../postgres-storage";
+import { resolveIdentity, detectAuthProvider } from "../auth/identity";
 import { registerKpiRoutes } from "./kpi";
 import { registerDowntimeRoutes } from "./downtime";
 import { registerStationRoutes } from "./stations";
@@ -16,6 +17,16 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
   await storage.loadData();
+
+  app.get("/api/auth/me", (req: Request, res: Response) => {
+    const identity = resolveIdentity(req);
+    const provider = detectAuthProvider();
+    res.json({
+      userId: provider === "none" ? null : (identity.userId !== "anonymous" ? identity.userId : null),
+      displayName: identity.displayName || null,
+      source: identity.source,
+    });
+  });
 
   registerCopilotWs(httpServer);
   registerCopilotRoutes(app);

@@ -120,6 +120,9 @@ export function logConfigStatus(): void {
     console.log(`│ OpenAI Key  : ${process.env.AI_INTEGRATIONS_OPENAI_API_KEY ? "configured" : "MISSING"}`);
   }
 
+  const authProvider = process.env.AUTH_PROVIDER?.trim() || (process.env.DATABRICKS_HOST ? "databricks (auto)" : process.env.WEBSITE_SITE_NAME ? "custom (auto)" : "none (local dev)");
+  console.log(`│ Auth        : ${authProvider}`);
+
   if (valid) {
     console.log(`│ Status      : All required variables set`);
   } else {

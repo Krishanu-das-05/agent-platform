@@ -1,6 +1,6 @@
 # FactoryMind Chat Upgrade — Implementation Plan
 
-> Last updated: 2026-02-12  
+> Last updated: 2026-04-08  
 > Architecture reference: [`docs/AGENT_ARCHITECTURE.md`](./AGENT_ARCHITECTURE.md)
 
 ## Goal
@@ -12,9 +12,11 @@ Transform the AI chat from a reactive Q&A tool into a proactive investigation as
 
 ---
 
-## Phase 1: Data Intelligence Layer
+## Phase 1: Data Intelligence Layer ✅
 
 **Objective:** Give the AI agent pre-loaded knowledge about the data landscape so it writes better queries from the first attempt.
+
+> **Status**: Completed. All tasks implemented and deployed.
 
 ### Task 1.1 — Add Data Statistics to load_context
 
@@ -68,9 +70,11 @@ Transform the AI chat from a reactive Q&A tool into a proactive investigation as
 
 ---
 
-## Phase 2: Reasoning Quality Upgrades
+## Phase 2: Reasoning Quality Upgrades ✅
 
 **Objective:** Make the AI think more like an expert analyst — comparing against baselines, spotting patterns, and ranking findings by significance.
+
+> **Status**: Completed. Models upgraded, prompts enhanced, response templates added.
 
 ### Task 2.0 — Migrate All Models to GPT-5 Series
 
@@ -146,9 +150,11 @@ Transform the AI chat from a reactive Q&A tool into a proactive investigation as
 
 ---
 
-## Phase 3: Proactive Issue Scanner
+## Phase 3: Proactive Issue Scanner ✅
 
 **Objective:** Build the system that automatically detects and surfaces production issues when the chat opens.
+
+> **Status**: Completed. 8 diagnostic queries, AI ranking, 5-min cache, `/api/copilot/issues` endpoint.
 
 ### Task 3.1 — Build Diagnostic Query Set
 
@@ -218,9 +224,11 @@ Transform the AI chat from a reactive Q&A tool into a proactive investigation as
 
 ---
 
-## Phase 4: Chat Panel Integration
+## Phase 4: Chat Panel Integration ✅
 
 **Objective:** Wire the issue scanner into the chat UI so issues appear as the opening message.
+
+> **Status**: Completed. Issue cards auto-load, click-to-investigate flow working.
 
 ### Task 4.1 — Fetch Issues on Chat Open
 
@@ -278,9 +286,11 @@ Transform the AI chat from a reactive Q&A tool into a proactive investigation as
 
 ---
 
-## Phase 5: Polish & Testing
+## Phase 5: Polish & Testing ✅
 
 **Objective:** Verify the full flow works end-to-end and handle edge cases.
+
+> **Status**: Completed. E2E verified on Databricks deployment.
 
 ### Task 5.1 — End-to-End Flow Test
 

@@ -1,5 +1,7 @@
 # Databricks Apps — Build, Sync & Deploy
 
+> Last updated: 2026-04-08
+
 ## Prerequisites
 
 - Databricks CLI installed via WinGet
@@ -49,19 +51,23 @@ npm run build
 
 This creates `dist/index.cjs` (server bundle) and `dist/public/` (frontend assets).
 
-### Step 3: Remove `dist` from `.gitignore`
+### Step 3: Verify `.gitignore` exclusions
 
-The `dist/` folder must be synced to Databricks. Temporarily remove the `dist` line from `.gitignore` before syncing:
+`databricks sync` respects `.gitignore`. Two files **must NOT** be gitignored:
+
+| File | Why |
+|------|-----|
+| `dist/` | Contains the built server + client bundles. Without it the app crashes with "Cannot find module dist/index.cjs". |
+| `app.yaml` | Contains env vars. If gitignored, env vars from a stale workspace copy are used and new vars (e.g. `DEEP_*`) never reach the runtime. |
+
+Verify both are **commented out or absent** in `.gitignore`:
 
 ```powershell
-# Check current .gitignore
-type .gitignore
-
-# Remove "dist" line (or comment it out)
-# Then add it back after syncing
+type .gitignore | findstr /i "dist app.yaml"
+# Should show lines starting with "#" or no output
 ```
 
-> **Why?** The Databricks sync command respects `.gitignore`. If `dist` is listed, the built files won't be synced and the app will crash with "Cannot find module dist/index.cjs".
+> **Critical gotcha discovered 2026-04-08**: `app.yaml` was in `.gitignore`, causing `DEEP_AZURE_OPENAI_ENDPOINT`, `DEEP_AZURE_OPENAI_API_KEY`, and `DEEP_AGENT_MODEL` to be permanently UNSET on deployment. The app fell back to `gpt-4.1` (no reasoning) instead of `gpt-5.4`. Fix: comment out `app.yaml` in `.gitignore`.
 
 ### Step 4: Create workspace directory (first time only)
 
@@ -75,11 +81,9 @@ type .gitignore
 & $dbx sync . /Workspace/Users/balramc@apac.corpdir.net/factorymind_dev --full --exclude .git --exclude node_modules --exclude .env --exclude "*.log" --exclude attached_assets --exclude .agents --exclude .local --profile cs
 ```
 
-### Step 6: Re-add `dist` to `.gitignore`
+### Step 6: Deploy
 
-After syncing, add `dist` back to `.gitignore` to keep your git repo clean.
-
-### Step 7: Deploy
+> **Important**: `databricks sync` only uploads files. Environment variables defined in `app.yaml` are **only applied** when you run `databricks apps deploy`. If you change env vars in `app.yaml`, you MUST deploy (not just sync) for them to take effect.
 
 ```powershell
 & $dbx apps deploy factorymind-poc-dev --source-code-path /Workspace/Users/balramc@apac.corpdir.net/factorymind_dev --timeout 20m --profile cs
@@ -117,21 +121,46 @@ command:
   - "npm install --omit=dev && node dist/index.cjs"
 
 env:
+  # ─── Server ───────────────────────────────────────────
   - name: PORT
     value: "8000"
   - name: NODE_ENV
     value: "production"
+
+  # ─── Copilot — Azure OpenAI (primary endpoint) ───────
   - name: AZURE_OPENAI_ENDPOINT
     value: "https://your-resource.cognitiveservices.azure.com"
   - name: AZURE_OPENAI_API_KEY
-    value: "your-actual-api-key"
+    value: "your-copilot-api-key"
   - name: AZURE_OPENAI_DEPLOYMENT
     value: "gpt-4.1"
   - name: AZURE_OPENAI_API_VERSION
     value: "2024-12-01-preview"
+  - name: LLM_PROVIDER
+    value: "azure_openai"
+
+  # ─── Deep Agent — Azure OpenAI (reasoning endpoint) ──
+  - name: DEEP_AZURE_OPENAI_ENDPOINT
+    value: "https://your-reasoning-resource.openai.azure.com"
+  - name: DEEP_AZURE_OPENAI_API_KEY
+    value: "your-deep-agent-api-key"
+  - name: DEEP_AGENT_MODEL
+    value: "gpt-5.4"
+  - name: DEEP_SUBAGENT_MODEL
+    value: "gpt-5.4"
+  - name: DEEP_SUMMARIZER_MODEL
+    value: "gpt-5.4"
+
+  # ─── Data Schema ──────────────────────────────────────
+  - name: AGENT_DATA_SCHEMA
+    value: "factorymind_hall46"
 ```
 
-**Critical**: Use `AZURE_OPENAI_*` env var names, NOT `AI_INTEGRATIONS_OPENAI_*`. The `AI_INTEGRATIONS_*` prefix is Replit-only. Using the wrong prefix causes the app to detect "standard OpenAI" mode instead of "Azure OpenAI" mode, resulting in 404 errors.
+### Env var notes
+
+- Use `AZURE_OPENAI_*` prefix, NOT `AI_INTEGRATIONS_OPENAI_*` (Replit-only). Wrong prefix causes 404 errors.
+- The `DEEP_*` vars configure a **separate Azure OpenAI endpoint** for reasoning models (gpt-5.x). If unset, the Deep Agent falls back to the Copilot endpoint with `gpt-4.1` — which has no reasoning capability.
+- `LLM_PROVIDER=azure_openai` ensures Azure detection even without auto-detection env vars.
 
 Database variables (`PGHOST`, `PGDATABASE`, `PGPORT`, `PGUSER`, `DATABRICKS_HOST`, `DATABRICKS_CLIENT_ID`, `DATABRICKS_CLIENT_SECRET`) are **auto-injected** by the Databricks Apps resource binding — do NOT set them manually in `app.yaml`.
 
@@ -139,12 +168,12 @@ Database variables (`PGHOST`, `PGDATABASE`, `PGPORT`, `PGUSER`, `DATABRICKS_HOST
 
 ## When to Rebuild
 
-| Change | Rebuild needed? | Just re-sync? |
-|--------|----------------|---------------|
-| Source code (`.ts` files, React components) | Yes (`npm run build`) | Then sync + deploy |
-| `app.yaml` env vars only | No | Sync + deploy |
-| `server/data/fault-codes.json` | No | Sync + deploy |
-| `package.json` dependencies | No (Databricks runs `npm install`) | Sync + deploy |
+| Change | Rebuild needed? | Sync needed? | Deploy needed? |
+|--------|----------------|--------------|----------------|
+| Source code (`.ts` files, React components) | Yes (`npm run build`) | Yes | Yes |
+| `app.yaml` env vars only | No | Yes | **Yes** (sync alone does NOT update env vars) |
+| `server/data/fault-codes.json` | No | Yes | Yes |
+| `package.json` dependencies | No (Databricks runs `npm install`) | Yes | Yes |
 
 ---
 
@@ -187,6 +216,30 @@ Grant CREATE on schema: `GRANT CREATE ON SCHEMA public TO "<service-principal-id
 ### "must be owner of table checkpoint_blobs"
 
 This means `PostgresSaver.setup()` is trying to ALTER tables the service principal doesn't own. The app now skips `setup()` when the checkpoint tables already exist, so this error should not occur. If it does, verify that all 3 tables (`checkpoints`, `checkpoint_blobs`, `checkpoint_writes`) exist in the database.
+
+### DEEP_ env vars show UNSET at runtime
+
+**Symptom**: Logs show `ENV CHECK: DEEP_AZURE_OPENAI_ENDPOINT=UNSET` and model falls back to `gpt-4.1`.
+
+**Cause**: `app.yaml` is in `.gitignore`, so `databricks sync` never uploads it. The workspace uses a stale `app.yaml` without the `DEEP_*` vars.
+
+**Fix**: Remove or comment out `app.yaml` from `.gitignore`, re-sync, and re-deploy.
+
+### No reasoning trace in Deep Agent
+
+**Symptom**: Deep Analysis works but no reasoning bubbles appear in the investigation timeline.
+
+**Cause**: The model is `gpt-4.1` (not a reasoning model). Only `gpt-5.x` and `o*` models emit reasoning tokens. Check deployment logs for `Azure v1 model created` (correct) vs `Azure deployment model created` (wrong — using fallback endpoint).
+
+**Fix**: Ensure `DEEP_AZURE_OPENAI_ENDPOINT`, `DEEP_AZURE_OPENAI_API_KEY`, and `DEEP_AGENT_MODEL=gpt-5.4` are in `app.yaml` and deployed.
+
+### Streaming frozen on 2nd+ question
+
+**Symptom**: First question streams fine, subsequent questions show no progress until the final answer.
+
+**Cause**: WebSocket `onclose` race condition. The Databricks reverse proxy adds latency to the close handshake, causing the old WebSocket's `onclose` to fire after the new WebSocket has started streaming, resetting `isStreaming` to `false`.
+
+**Fix**: Applied in `client/src/lib/deep-agent-context.tsx` — guard `onclose`/`onerror` handlers with `if (wsRef.current !== ws) return;`.
 
 ### Build errors about `pool` import
 

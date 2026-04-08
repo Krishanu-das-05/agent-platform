@@ -10,7 +10,7 @@ const MetricCardSchema = z.object({
 const ChartDataPointSchema = z.object({
   name: z.string(),
   value: z.number(),
-  color: z.string().nullable(),
+  color: z.string().nullable().optional(),
 });
 
 const ChartSeriesSchema = z.object({

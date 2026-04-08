@@ -81,57 +81,69 @@ app.use((req, res, next) => {
 
     const { query } = await import("./db/connection");
 
-    await query(`
-      CREATE TABLE IF NOT EXISTS public.copilot_threads (
-        id SERIAL PRIMARY KEY,
-        thread_id TEXT NOT NULL UNIQUE,
-        user_id TEXT NOT NULL,
-        title TEXT DEFAULT 'New conversation',
-        message_preview TEXT,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `);
-    await query(`CREATE INDEX IF NOT EXISTS idx_copilot_threads_user ON public.copilot_threads(user_id)`);
-    await query(`CREATE INDEX IF NOT EXISTS idx_copilot_threads_updated ON public.copilot_threads(updated_at)`);
+    const { rows: [{ cnt: appTableCount }] } = await query<{ cnt: number }>(
+      `SELECT count(*)::int as cnt FROM information_schema.tables
+       WHERE table_schema = 'public'
+       AND table_name IN ('copilot_threads', 'deep_agent_threads', 'deep_system_skills', 'deep_user_skills')`
+    );
 
-    await query(`
-      CREATE TABLE IF NOT EXISTS public.deep_agent_threads (
-        id SERIAL PRIMARY KEY,
-        thread_id TEXT NOT NULL UNIQUE,
-        user_id TEXT NOT NULL,
-        title TEXT NOT NULL DEFAULT 'New Investigation',
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `);
-    await query(`CREATE INDEX IF NOT EXISTS idx_deep_agent_threads_user_id ON public.deep_agent_threads(user_id)`);
-    await query(`CREATE INDEX IF NOT EXISTS idx_deep_agent_threads_thread_id ON public.deep_agent_threads(thread_id)`);
+    if (appTableCount < 4) {
+      console.log(`[db] Found ${appTableCount}/4 app tables — running schema setup`);
 
-    await query(`
-      CREATE TABLE IF NOT EXISTS public.deep_system_skills (
-        id SERIAL PRIMARY KEY,
-        name TEXT NOT NULL UNIQUE,
-        description TEXT NOT NULL,
-        content TEXT NOT NULL,
-        domain TEXT NOT NULL,
-        version INTEGER NOT NULL DEFAULT 1,
-        active BOOLEAN NOT NULL DEFAULT true
-      )
-    `);
+      await query(`
+        CREATE TABLE IF NOT EXISTS public.copilot_threads (
+          id SERIAL PRIMARY KEY,
+          thread_id TEXT NOT NULL UNIQUE,
+          user_id TEXT NOT NULL,
+          title TEXT DEFAULT 'New conversation',
+          message_preview TEXT,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `);
+      await query(`CREATE INDEX IF NOT EXISTS idx_copilot_threads_user ON public.copilot_threads(user_id)`);
+      await query(`CREATE INDEX IF NOT EXISTS idx_copilot_threads_updated ON public.copilot_threads(updated_at)`);
 
-    await query(`
-      CREATE TABLE IF NOT EXISTS public.deep_user_skills (
-        id SERIAL PRIMARY KEY,
-        user_id TEXT NOT NULL,
-        name TEXT NOT NULL,
-        description TEXT NOT NULL,
-        content TEXT NOT NULL,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `);
-    await query(`CREATE INDEX IF NOT EXISTS idx_deep_user_skills_user_id ON public.deep_user_skills(user_id)`);
+      await query(`
+        CREATE TABLE IF NOT EXISTS public.deep_agent_threads (
+          id SERIAL PRIMARY KEY,
+          thread_id TEXT NOT NULL UNIQUE,
+          user_id TEXT NOT NULL,
+          title TEXT NOT NULL DEFAULT 'New Investigation',
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `);
+      await query(`CREATE INDEX IF NOT EXISTS idx_deep_agent_threads_user_id ON public.deep_agent_threads(user_id)`);
+      await query(`CREATE INDEX IF NOT EXISTS idx_deep_agent_threads_thread_id ON public.deep_agent_threads(thread_id)`);
+
+      await query(`
+        CREATE TABLE IF NOT EXISTS public.deep_system_skills (
+          id SERIAL PRIMARY KEY,
+          name TEXT NOT NULL UNIQUE,
+          description TEXT NOT NULL,
+          content TEXT NOT NULL,
+          domain TEXT NOT NULL,
+          version INTEGER NOT NULL DEFAULT 1,
+          active BOOLEAN NOT NULL DEFAULT true
+        )
+      `);
+
+      await query(`
+        CREATE TABLE IF NOT EXISTS public.deep_user_skills (
+          id SERIAL PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          name TEXT NOT NULL,
+          description TEXT NOT NULL,
+          content TEXT NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `);
+      await query(`CREATE INDEX IF NOT EXISTS idx_deep_user_skills_user_id ON public.deep_user_skills(user_id)`);
+    } else {
+      console.log("[db] All 4 app tables exist — skipping schema setup");
+    }
   } catch (err) {
     console.error(`\nFATAL: Database initialization failed:`, err instanceof Error ? err.message : err);
     console.error(`  → Check your database configuration and credentials.\n`);

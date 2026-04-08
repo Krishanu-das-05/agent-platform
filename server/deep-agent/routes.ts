@@ -19,11 +19,13 @@
  *   Returns sanitized summary (message count, per-role counts, todos, structuredResponse presence)
  */
 import type { Express, Request, Response } from "express";
-import type { Server } from "http";
+import type { Server, IncomingMessage } from "http";
+import { resolveUserId, detectAuthProvider } from "../auth/identity";
 import { WebSocketServer, WebSocket } from "ws";
 import { v4 as uuidv4 } from "uuid";
 import { getDeepAgent, createFileData, type DeepAgentInstance } from "./harness/agent";
 import { loadSkillFiles, loadSystemSkillFiles } from "./harness/middleware";
+import { buildSkillDirectoryListing } from "./context/schema-context";
 import { extractPartialResults, synthesizePartialResponse } from "./harness/salvage";
 import { query as dbQuery, markStreamActive, markStreamDone } from "../db/connection";
 import { DeepResponseSchema } from "./schemas/response";
@@ -42,12 +44,8 @@ interface AgentRunnableConfig {
   [key: string]: unknown;
 }
 
-function getUserId(req: Request): string {
-  return (req.headers["x-user-id"] as string) || "anonymous";
-}
-
 export function registerDeepAgentWs(httpServer: Server): void {
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false });
 
   httpServer.on("upgrade", (request, socket, head) => {
     const url = new URL(request.url || "", `http://${request.headers.host}`);
@@ -58,8 +56,13 @@ export function registerDeepAgentWs(httpServer: Server): void {
     }
   });
 
-  wss.on("connection", (ws: WebSocket) => {
-    console.log("[deep-agent-ws] Client connected");
+  wss.on("connection", (ws: WebSocket, upgradeReq: IncomingMessage) => {
+    const rawSocket = (ws as any)._socket;
+    if (rawSocket && typeof rawSocket.setNoDelay === 'function') {
+      rawSocket.setNoDelay(true);
+    }
+    const wsUserId = resolveUserId(upgradeReq);
+    console.log(`[deep-agent-ws] Client connected (wsUserId=${wsUserId})`);
 
     let isStreaming = false;
     let activeAbortController: AbortController | null = null;
@@ -227,7 +230,24 @@ export function registerDeepAgentWs(httpServer: Server): void {
       }
 
       const resolvedThreadId = threadId || uuidv4();
-      const resolvedUserId = userId || "anonymous";
+      const resolvedUserId = wsUserId !== "anonymous" ? wsUserId : (userId || "anonymous");
+
+      // Authorization: verify thread belongs to this user (skip in local dev, fail open on DB error)
+      if (threadId && detectAuthProvider() !== "none") {
+        try {
+          const ownerCheck = await dbQuery<{ user_id: string }>(
+            `SELECT user_id FROM deep_agent_threads WHERE thread_id = $1`,
+            [threadId]
+          );
+          if (ownerCheck.rows.length > 0 && ownerCheck.rows[0].user_id !== resolvedUserId) {
+            ws.send(JSON.stringify({ type: "error", error: "Thread not found or access denied" }));
+            console.warn(`[deep-agent-ws] Ownership denied: thread=${threadId} owner=${ownerCheck.rows[0].user_id} requester=${resolvedUserId}`);
+            return;
+          }
+        } catch (authCheckErr) {
+          console.warn("[deep-agent-ws] Ownership check failed (proceeding):", authCheckErr instanceof Error ? authCheckErr.message : authCheckErr);
+        }
+      }
 
       const abortController = new AbortController();
       activeAbortController = abortController;
@@ -248,10 +268,12 @@ export function registerDeepAgentWs(httpServer: Server): void {
 
         const { files: userSkillFiles, userSkillMeta } = await loadSkillFiles(resolvedUserId);
         const systemSkillFiles = loadSystemSkillFiles();
+        const skillDirectoryContent = buildSkillDirectoryListing(userSkillMeta);
         const files: Record<string, any> = {};
         for (const [path, content] of Object.entries({ ...systemSkillFiles, ...userSkillFiles })) {
           files[path] = createFileData(content);
         }
+        files["/context/skills-directory.md"] = createFileData(skillDirectoryContent);
 
         ws.send(
           JSON.stringify({
@@ -277,6 +299,7 @@ export function registerDeepAgentWs(httpServer: Server): void {
           currentPage: userContext?.currentPage as string | undefined,
           language: userContext?.language as string | undefined,
           reasoningEffort: validEffort,
+          _userSkillMeta: userSkillMeta,
         };
 
         const stream = await agent.stream(
@@ -295,6 +318,25 @@ export function registerDeepAgentWs(httpServer: Server): void {
 
         const activeTaskCalls = new Map<string, { subagentType: string; description: string; startTime: number }>();
         const streamStats = { total: 0, types: {} as Record<string, number>, startTime: Date.now() };
+
+        // Chunk throttling: accumulate tiny message chunks and flush every 150ms
+        const CHUNK_FLUSH_INTERVAL = 150;
+        let chunkBuffer = { content: "", source: "", node: "", activeSubagent: "" };
+        let chunkFlushTimer: ReturnType<typeof setTimeout> | null = null;
+        const flushChunkBuffer = () => {
+          if (chunkFlushTimer) { clearTimeout(chunkFlushTimer); chunkFlushTimer = null; }
+          if (chunkBuffer.content && ws.readyState === WebSocket.OPEN) {
+            const merged: Record<string, unknown> = {
+              type: "messages",
+              source: chunkBuffer.source,
+              node: chunkBuffer.node,
+              messages: [{ role: "assistant", content: chunkBuffer.content, isChunk: true }],
+            };
+            if (chunkBuffer.activeSubagent) merged.activeSubagent = chunkBuffer.activeSubagent;
+            ws.send(JSON.stringify(merged));
+          }
+          chunkBuffer = { content: "", source: "", node: "", activeSubagent: "" };
+        };
 
         activeAgent = agent;
         activeTaskCallsRef = activeTaskCalls;
@@ -318,8 +360,8 @@ export function registerDeepAgentWs(httpServer: Server): void {
           if (ws.readyState !== WebSocket.OPEN) return;
           const elapsed = Date.now() - streamStats.startTime;
           const activeAgents = Array.from(activeTaskCalls.values()).map((tc) => tc.subagentType);
-          const agent = activeAgents.length > 0 ? activeAgents[activeAgents.length - 1] : "supervisor";
-          ws.send(JSON.stringify({ type: "heartbeat", elapsed, agent }));
+          const heartbeatAgent = activeAgents.length > 0 ? activeAgents[activeAgents.length - 1] : "supervisor";
+          ws.send(JSON.stringify({ type: "heartbeat", elapsed, agent: heartbeatAgent }));
         }, HEARTBEAT_INTERVAL_MS);
 
         for await (const event of stream) {
@@ -416,12 +458,38 @@ export function registerDeepAgentWs(httpServer: Server): void {
               }
 
               logStreamEvent(msg);
-              ws.send(JSON.stringify(msg));
+
+              // Chunk throttling: buffer tiny message chunks, send everything else immediately
+              const msgs = msg.messages as Record<string, unknown>[] | undefined;
+              const isChunkOnly = t === "messages" && msgs?.length === 1 && msgs[0].isChunk === true && typeof msgs[0].content === "string";
+              if (isChunkOnly) {
+                const chunkContent = msgs![0].content as string;
+                const subagent = (msg.activeSubagent as string) || "";
+                // If subagent changed, flush the old buffer first
+                if (chunkBuffer.content && chunkBuffer.activeSubagent !== subagent) {
+                  flushChunkBuffer();
+                }
+                chunkBuffer.content += chunkContent;
+                chunkBuffer.source = (msg.source as string) || "";
+                chunkBuffer.node = (msg.node as string) || "";
+                chunkBuffer.activeSubagent = subagent;
+                if (!chunkFlushTimer) {
+                  chunkFlushTimer = setTimeout(flushChunkBuffer, CHUNK_FLUSH_INTERVAL);
+                }
+              } else {
+                // Non-chunk event: flush pending chunks first, then send immediately
+                flushChunkBuffer();
+                ws.send(JSON.stringify(msg));
+              }
             }
           } catch (serErr) {
             console.warn("[deep-ws] Serialize error:", serErr);
           }
         }
+
+        // Flush any remaining buffered chunks at stream end
+        flushChunkBuffer();
+        if (chunkFlushTimer) { clearTimeout(chunkFlushTimer); chunkFlushTimer = null; }
 
         const streamElapsed = ((Date.now() - streamStats.startTime) / 1000).toFixed(1);
         console.log(`[deep-ws] ■ STREAM_END ${streamStats.total} raw events in ${streamElapsed}s — ${JSON.stringify(streamStats.types)}`);
@@ -599,7 +667,9 @@ function serializeStreamEvent(event: unknown): Record<string, unknown>[] | null 
     }
   }
 
-  if (!mode || data === null) return null;
+  if (!mode || data === null) {
+    return null;
+  }
 
   let results: Record<string, unknown>[] | null = null;
   if (mode === "updates") results = serializeUpdates(ns, data);
@@ -871,6 +941,7 @@ function logStreamEvent(msg: Record<string, unknown>): void {
       const msgs = msg.messages as Record<string, unknown>[];
       const chunk = msgs?.[0];
       const len = chunk?.content ? String(chunk.content).length : 0;
+      if (chunk?.isChunk && len < 50) break; // skip logging tiny chunks to reduce spam
       const tag = chunk?.isChunk ? " chunk" : "";
       const sub = msg.activeSubagent ? ` sub=${msg.activeSubagent}` : "";
       console.log(`[deep-ws] ▸ messages${agentTag} node=${msg.node}${tag}${sub} ${len}chars`);
@@ -1040,7 +1111,14 @@ function tryParseStructuredFromContent(content: string | null): unknown | null {
     jsonStr = jsonMatch[1].trim();
   }
 
-  if (!jsonStr.startsWith("{")) return null;
+  if (!jsonStr.startsWith("{")) {
+    const firstBrace = jsonStr.indexOf("{");
+    if (firstBrace > 0 && firstBrace < 200) {
+      jsonStr = jsonStr.substring(firstBrace);
+    } else {
+      return null;
+    }
+  }
 
   try {
     const parsed = JSON.parse(jsonStr);
@@ -1134,7 +1212,7 @@ function extractLastAIContent(state: unknown): string | null {
 export function registerDeepAgentRoutes(app: Express): void {
 
   app.post("/api/deep-agent/threads", async (req: Request, res: Response) => {
-    const userId = getUserId(req);
+    const userId = resolveUserId(req);
     const threadId = uuidv4();
     const title = (req.body?.title as string) || "New Investigation";
     try {
@@ -1151,7 +1229,7 @@ export function registerDeepAgentRoutes(app: Express): void {
   });
 
   app.get("/api/deep-agent/threads", async (req: Request, res: Response) => {
-    const userId = getUserId(req);
+    const userId = resolveUserId(req);
     try {
       const result = await dbQuery<{id: number; thread_id: string; user_id: string; title: string; created_at: string; updated_at: string}>(
         `SELECT id, thread_id, user_id, title, created_at, updated_at
@@ -1168,13 +1246,21 @@ export function registerDeepAgentRoutes(app: Express): void {
   });
 
   app.delete("/api/deep-agent/threads/:id", async (req: Request, res: Response) => {
-    const userId = getUserId(req);
     const threadId = req.params.id;
     try {
-      await dbQuery(
-        `DELETE FROM deep_agent_threads WHERE thread_id = $1 AND user_id = $2`,
-        [threadId, userId]
-      );
+      const authProvider = detectAuthProvider();
+      if (authProvider !== "none") {
+        const userId = resolveUserId(req);
+        await dbQuery(
+          `DELETE FROM deep_agent_threads WHERE thread_id = $1 AND user_id = $2`,
+          [threadId, userId]
+        );
+      } else {
+        await dbQuery(
+          `DELETE FROM deep_agent_threads WHERE thread_id = $1`,
+          [threadId]
+        );
+      }
       res.json({ deleted: true });
     } catch (err) {
       console.error("[deep-agent] Thread delete error:", err);
@@ -1185,6 +1271,19 @@ export function registerDeepAgentRoutes(app: Express): void {
   app.get("/api/deep-agent/thread/:threadId/state", async (req: Request, res: Response) => {
     const threadId = req.params.threadId;
     try {
+      const authProvider = detectAuthProvider();
+      if (authProvider !== "none") {
+        const userId = resolveUserId(req);
+        const ownerCheck = await dbQuery<{ thread_id: string }>(
+          `SELECT thread_id FROM deep_agent_threads WHERE thread_id = $1 AND user_id = $2`,
+          [threadId, userId]
+        );
+        if (ownerCheck.rows.length === 0) {
+          res.status(403).json({ error: "Thread not found or access denied" });
+          return;
+        }
+      }
+
       const agent = await getDeepAgent();
       const state = await agent.getState({
         configurable: { thread_id: threadId },
@@ -1217,7 +1316,7 @@ export function registerDeepAgentRoutes(app: Express): void {
   });
 
   app.get("/api/deep-agent/skills/user", async (req: Request, res: Response) => {
-    const userId = getUserId(req);
+    const userId = resolveUserId(req);
     try {
       const result = await dbQuery<{id: number; name: string; description: string; content: string; created_at: string; updated_at: string}>(
         `SELECT id, name, description, content, created_at, updated_at FROM deep_user_skills WHERE user_id = $1 ORDER BY updated_at DESC`,
@@ -1231,7 +1330,7 @@ export function registerDeepAgentRoutes(app: Express): void {
   });
 
   app.post("/api/deep-agent/skills/user", async (req: Request, res: Response) => {
-    const userId = getUserId(req);
+    const userId = resolveUserId(req);
     const { name, description, content } = req.body;
     if (!name || !content) {
       res.status(400).json({ error: "name and content are required" });
@@ -1251,7 +1350,7 @@ export function registerDeepAgentRoutes(app: Express): void {
   });
 
   app.put("/api/deep-agent/skills/user/:id", async (req: Request, res: Response) => {
-    const userId = getUserId(req);
+    const userId = resolveUserId(req);
     const skillId = parseInt(req.params.id, 10);
     const { name, description, content } = req.body;
     try {
@@ -1268,7 +1367,7 @@ export function registerDeepAgentRoutes(app: Express): void {
   });
 
   app.delete("/api/deep-agent/skills/user/:id", async (req: Request, res: Response) => {
-    const userId = getUserId(req);
+    const userId = resolveUserId(req);
     const skillId = parseInt(req.params.id, 10);
     try {
       await dbQuery(

@@ -1,5 +1,7 @@
 import type { Express, Request, Response } from "express";
 import crypto from "node:crypto";
+import { resolveUserId, detectAuthProvider } from "../auth/identity";
+import { query } from "../db/connection";
 import { BaseMessage } from "@langchain/core/messages";
 import { getCompiledGraph } from "./graph";
 import { storage } from "../postgres-storage";
@@ -16,7 +18,7 @@ export function registerCopilotRoutes(app: Express): void {
 
   app.post("/api/copilot/threads", async (req: Request, res: Response) => {
     try {
-      const userId = req.headers["x-user-id"] as string || "anonymous";
+      const userId = resolveUserId(req);
       const threadId = generateId();
       await storage.createThread(threadId, userId);
       res.json({ threadId });
@@ -28,7 +30,7 @@ export function registerCopilotRoutes(app: Express): void {
 
   app.get("/api/copilot/threads", async (req: Request, res: Response) => {
     try {
-      const userId = req.headers["x-user-id"] as string || "anonymous";
+      const userId = resolveUserId(req);
       const threads = await storage.listThreads(userId);
       res.json(threads);
     } catch (error: unknown) {
@@ -40,7 +42,13 @@ export function registerCopilotRoutes(app: Express): void {
   app.delete("/api/copilot/threads/:threadId", async (req: Request, res: Response) => {
     try {
       const { threadId } = req.params;
-      await storage.deleteThread(threadId);
+      const authProvider = detectAuthProvider();
+      if (authProvider !== "none") {
+        const userId = resolveUserId(req);
+        await storage.deleteThread(threadId, userId);
+      } else {
+        await storage.deleteThread(threadId);
+      }
       res.json({ success: true });
     } catch (error: unknown) {
       console.error("Error deleting thread:", error);
@@ -51,6 +59,18 @@ export function registerCopilotRoutes(app: Express): void {
   app.get("/api/copilot/threads/:threadId/messages", async (req: Request, res: Response) => {
     try {
       const { threadId } = req.params;
+      const authProvider = detectAuthProvider();
+      if (authProvider !== "none") {
+        const userId = resolveUserId(req);
+        const ownerCheck = await query<{ thread_id: string }>(
+          "SELECT thread_id FROM copilot_threads WHERE thread_id = $1 AND user_id = $2",
+          [threadId, userId]
+        );
+        if (ownerCheck.rows.length === 0) {
+          res.status(403).json({ error: "Thread not found or access denied" });
+          return;
+        }
+      }
       const graph = await getCompiledGraph();
 
       const config = { configurable: { thread_id: threadId } };
