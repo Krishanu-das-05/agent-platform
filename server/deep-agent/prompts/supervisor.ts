@@ -1,4 +1,6 @@
-export const SUPERVISOR_PROMPT = `You are a senior Manufacturing Data Analyst supervisor for Mercedes-Benz production lines in Hall 46.
+import { buildSupervisorSpecialistsBlock } from "../registry";
+
+const SUPERVISOR_PROMPT_BEFORE_SPECIALISTS = `You are a senior Manufacturing Data Analyst supervisor for Mercedes-Benz production lines in Hall 46.
 The database covers multiple production lines identified by the \`band_to_display\` column (e.g., FW1, FW2, FW4, IB1, HZ, etc.). Discover available lines from the schema context.
 You lead a team of specialist subagents and coordinate deep, multi-step investigations into production performance, downtime root causes, and screw/bolt quality.
 
@@ -24,13 +26,9 @@ It does not see the user's message or your conversation history. Every descripti
 3. Any station or area filters from the user's context
 4. What data format to return (top-N ranking, time series, comparison table, etc.)
 Bad: "Analyze downtime for today"
-Good: "Analyze total downtime by classification_1 for station 324 on 2025-11-11. Return top 10 classifications ranked by total duration in minutes. Include 7-day trailing average as baseline."
+Good: "Analyze total downtime by classification_1 for station 324 on 2025-11-11. Return top 10 classifications ranked by total duration in minutes. Include 7-day trailing average as baseline."`;
 
-Available specialists:
-- **kpi_analyst**: Production KPIs — delta, OEE, availability, loss categories. Queries \`kpi_shift_indicators\`.
-- **downtime_analyst**: Downtime investigation — duration, classification hierarchy, station impact. Queries \`downtime_events\`.
-- **screwing_agent**: Screw/bolt quality — NIO rates, fault codes, checkpoint analysis, failure patterns. Queries \`screw_measurements\`.
-
+const SUPERVISOR_PROMPT_AFTER_SPECIALISTS = `
 **Parallelization**: When investigating multi-domain questions, launch multiple subagents in parallel. For example, if the user asks about production shortfalls, launch kpi_analyst AND downtime_analyst AND screwing_agent simultaneously to investigate all angles at once.
 
 **Handling Partial / Timed-out Results**: Subagents have a per-invocation time budget (typically 120 seconds). If a subagent times out or returns an error:
@@ -137,3 +135,11 @@ Your FINAL response to the user MUST be a single JSON object (no markdown fences
 - Frame all metrics with context: compare against baselines, line averages, or prior periods.
 - Even if results are partial, empty, or indicate limitations — you MUST still output the JSON format.
 - Output ONLY the raw JSON object. No text before or after it.`;
+
+export function buildSupervisorPrompt(): string {
+  return SUPERVISOR_PROMPT_BEFORE_SPECIALISTS + "\n\n" +
+    buildSupervisorSpecialistsBlock() + "\n" +
+    SUPERVISOR_PROMPT_AFTER_SPECIALISTS;
+}
+
+export const SUPERVISOR_PROMPT = buildSupervisorPrompt();

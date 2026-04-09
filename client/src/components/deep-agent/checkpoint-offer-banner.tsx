@@ -2,6 +2,7 @@ import { cn } from "@/lib/utils";
 import { Clock, Play, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { CheckpointOffer } from "@/lib/deep-agent-context";
+import { AGENT_DISPLAY_LABELS } from "@/lib/agent-constants";
 
 function formatElapsed(ms: number): string {
   const seconds = Math.floor(ms / 1000);
@@ -11,13 +12,6 @@ function formatElapsed(ms: number): string {
   if (remaining === 0) return `${minutes} minute${minutes > 1 ? "s" : ""}`;
   return `${minutes}m ${remaining}s`;
 }
-
-const AGENT_LABELS: Record<string, string> = {
-  kpi_analyst: "KPI Analyst",
-  downtime_analyst: "Downtime Analyst",
-  screwing_agent: "Screwing Agent",
-  "general-purpose": "General Agent",
-};
 
 interface CheckpointOfferBannerProps {
   offer: CheckpointOffer;
@@ -53,13 +47,13 @@ export function CheckpointOfferBanner({ offer, onContinue, onShowPartial }: Chec
 
           {completedCount > 0 && (
             <p className="text-xs text-muted-foreground mt-1">
-              Done: {offer.completedSubagents.map(s => AGENT_LABELS[s] || s).join(", ")}
+              Done: {offer.completedSubagents.map(s => AGENT_DISPLAY_LABELS[s] || s).join(", ")}
             </p>
           )}
 
           {offer.pendingSubagents.length > 0 && (
             <p className="text-xs text-muted-foreground mt-0.5">
-              Still running: {offer.pendingSubagents.map(s => AGENT_LABELS[s] || s).join(", ")}
+              Still running: {offer.pendingSubagents.map(s => AGENT_DISPLAY_LABELS[s] || s).join(", ")}
             </p>
           )}
 

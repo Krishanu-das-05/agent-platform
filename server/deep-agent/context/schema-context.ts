@@ -1,6 +1,7 @@
 import { query } from "../../db/connection";
 import { getConfig } from "../../config";
 import { SYSTEM_SKILLS } from "../skills/seed-data";
+import { ALL_DOMAIN_TABLES } from "../registry";
 
 let schemaCache: { data: string; expires: number } | null = null;
 let statsCache: { data: string; expires: number } | null = null;
@@ -16,7 +17,7 @@ export async function buildSchemaContext(): Promise<string> {
   const lines: string[] = ["## Live Database Schema"];
 
   const schema = getConfig().agentDataSchema;
-  const tables = ["kpi_shift_indicators", "downtime_events", "screw_measurements"];
+  const tables = ALL_DOMAIN_TABLES;
 
   for (const table of tables) {
     try {

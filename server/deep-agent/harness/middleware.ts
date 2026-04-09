@@ -7,6 +7,13 @@ import { query as dbQuery } from "../../db/connection";
 import { getSchemaContext, buildSkillDirectoryListing } from "../context/schema-context";
 import { SYSTEM_SKILLS } from "../skills/seed-data";
 import { DEEP_AGENT_SEMANTIC_DICTIONARY } from "../context/semantic-dictionary";
+import {
+  ALL_SQL_TOOL_NAMES,
+  TOOL_ALLOWED_TABLES_MAP,
+  ALL_DOMAIN_TABLES,
+  TOOL_FORBIDDEN_COLUMNS_MAP,
+  REQUIRE_WHERE_CLAUSES,
+} from "../registry";
 
 let cachedUserSkillMeta: Array<{ name: string; description: string }> = [];
 
@@ -19,19 +26,9 @@ const FORBIDDEN_PATTERNS = [
   /\b(pg_sleep|pg_terminate|pg_cancel|lo_import|lo_export)\b/i,
 ];
 
-const SQL_TOOL_NAMES = [
-  "execute_kpi_sql",
-  "execute_downtime_sql",
-  "execute_screw_sql",
-];
+const SQL_TOOL_NAMES = ALL_SQL_TOOL_NAMES;
 
-const TOOL_ALLOWED_TABLES: Record<string, string[]> = {
-  execute_kpi_sql: ["kpi_shift_indicators"],
-  execute_downtime_sql: ["downtime_events"],
-  execute_screw_sql: ["screw_measurements"],
-};
-
-const ALL_DOMAIN_TABLES = ["kpi_shift_indicators", "downtime_events", "screw_measurements"];
+const TOOL_ALLOWED_TABLES = TOOL_ALLOWED_TABLES_MAP;
 
 const MAX_LIMIT = 500;
 
@@ -51,36 +48,7 @@ function validateSql(sql: string): { valid: boolean; error?: string } {
   return { valid: true };
 }
 
-const TOOL_FORBIDDEN_COLUMNS: Record<string, Array<{ col: string; table: string }>> = {
-  execute_screw_sql: [
-    { col: "downtime_duration", table: "downtime_events" },
-    { col: "downtime_type", table: "downtime_events" },
-    { col: "classification_1", table: "downtime_events" },
-    { col: "classification_2", table: "downtime_events" },
-    { col: "classification_3", table: "downtime_events" },
-    { col: "classification_4", table: "downtime_events" },
-    { col: "gae_waterfall", table: "downtime_events" },
-    { col: "production_station", table: "downtime_events/kpi_shift_indicators" },
-    { col: "losses_technic", table: "kpi_shift_indicators" },
-    { col: "losses_organization", table: "kpi_shift_indicators" },
-    { col: "losses_total", table: "kpi_shift_indicators" },
-    { col: "oee", table: "kpi_shift_indicators" },
-  ],
-  execute_downtime_sql: [
-    { col: "fault_code", table: "screw_measurements" },
-    { col: "conclusion", table: "screw_measurements" },
-    { col: "code_system", table: "screw_measurements" },
-    { col: "torque_value", table: "screw_measurements" },
-    { col: "angle_value", table: "screw_measurements" },
-    { col: "measurement_date", table: "screw_measurements" },
-  ],
-  execute_kpi_sql: [
-    { col: "fault_code", table: "screw_measurements" },
-    { col: "conclusion", table: "screw_measurements" },
-    { col: "downtime_duration", table: "downtime_events" },
-    { col: "downtime_type", table: "downtime_events" },
-  ],
-};
+const TOOL_FORBIDDEN_COLUMNS = TOOL_FORBIDDEN_COLUMNS_MAP;
 
 function validateTableAccess(sql: string, toolName: string): { valid: boolean; error?: string } {
   const allowed = TOOL_ALLOWED_TABLES[toolName];
@@ -173,14 +141,15 @@ export const sqlGuardrailMiddleware = createMiddleware({
       });
     }
 
-    if (sqlContainsIdentifier(query, "screw_measurements") && !hasWhereClause(query)) {
-      return new ToolMessage({
-        content:
-          "SQL guardrail blocked: Queries on screw_measurements MUST include a WHERE clause to avoid scanning all rows. " +
-          "Add a filter on measurement_date, stations, conclusion, or shift.",
-        tool_call_id: toolCallId,
-        status: "error",
-      });
+    for (const { table, hint } of REQUIRE_WHERE_CLAUSES) {
+      if (sqlContainsIdentifier(query, table) && !hasWhereClause(query)) {
+        return new ToolMessage({
+          content:
+            `SQL guardrail blocked: Queries on ${table} MUST include a WHERE clause to avoid scanning all rows. ${hint}`,
+          tool_call_id: toolCallId,
+          status: "error",
+        });
+      }
     }
 
     let finalQuery = query;

@@ -1,10 +1,9 @@
 import { ChatOpenAI, AzureChatOpenAI } from "@langchain/openai";
+import { SUBAGENT_MODEL_KEY_MAP } from "../registry";
 
 type ModelRole = "supervisor" | "subagent" | "summarizer";
 
 export type ReasoningEffort = "low" | "medium" | "high";
-
-type SubagentName = "kpi" | "downtime" | "screwing";
 
 function wrapModelNonStrict<T extends ChatOpenAI>(model: T): T {
   const originalBindTools = model.bindTools.bind(model);
@@ -17,12 +16,6 @@ function wrapModelNonStrict<T extends ChatOpenAI>(model: T): T {
 }
 
 const MODEL_MAX_CONCURRENCY = parseInt(process.env.DEEP_MODEL_MAX_CONCURRENCY || "2", 10);
-
-const SUBAGENT_MODEL_ENV_MAP: Record<SubagentName, string> = {
-  kpi: "DEEP_SUBAGENT_KPI_MODEL",
-  downtime: "DEEP_SUBAGENT_DOWNTIME_MODEL",
-  screwing: "DEEP_SUBAGENT_SCREWING_MODEL",
-};
 
 function isReasoningModel(model: string): boolean {
   if (/^o\d/.test(model)) return true;
@@ -60,9 +53,9 @@ export const MODEL_CONFIG: Record<ModelRole, ModelRoleConfig> = {
   },
 };
 
-export function getSubagentModel(subagentName: SubagentName): string {
-  const envKey = SUBAGENT_MODEL_ENV_MAP[subagentName];
-  return process.env[envKey] || process.env.DEEP_SUBAGENT_MODEL || process.env.DEEP_AGENT_MODEL || "gpt-4.1";
+export function getSubagentModel(modelKey: string): string {
+  const envKey = SUBAGENT_MODEL_KEY_MAP[modelKey];
+  return (envKey ? process.env[envKey] : undefined) || process.env.DEEP_SUBAGENT_MODEL || process.env.DEEP_AGENT_MODEL || "gpt-4.1";
 }
 
 function detectProvider(): "openai" | "azure_openai" {

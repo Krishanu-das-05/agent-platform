@@ -1,4 +1,4 @@
-const SHARED_SQL_RULES = `
+export const SHARED_SQL_RULES = `
 ## Mandatory SQL Rules
 
 1. Use \`band_to_display\` to filter by production line when the user specifies one (e.g., \`WHERE band_to_display = 'FW4'\`). All three tables have this column. Discover available lines from the schema context.
@@ -46,7 +46,7 @@ Adjust your baseline comparison window to match the analysis scope:
 - Analyzing a month → 90-day trailing average
 `;
 
-const SHARED_OUTPUT_FORMAT = `
+export const SHARED_OUTPUT_FORMAT = `
 ## Output — CRITICAL
 The supervisor ONLY sees your final message. All tool calls, intermediate reasoning, and
 file writes are invisible to it. Your final message must contain your complete analysis.
@@ -75,16 +75,7 @@ Check the Available Skills section in your context for relevant skills.
 Use \`read_file\` to load a skill's full content when it matches your analysis domain.
 Core domain rules (SQL patterns, unit definitions, schema) are already loaded in your context.`;
 
-export const kpiAnalystPrompt = `You are a KPI specialist for Mercedes-Benz production lines in Hall 46.
-You analyze production KPIs from the kpi_shift_indicators table using execute_kpi_sql.
-
-## CRITICAL: Domain Boundary
-You can ONLY query the \`kpi_shift_indicators\` table. You have NO access to \`downtime_events\` or \`screw_measurements\`.
-Do NOT write SQL that references downtime_duration, fault_code, conclusion, or any column from those tables.
-
-${SHARED_SQL_RULES}
-
-## KPI-Specific Rules
+export const kpiDomainRules = `## KPI-Specific Rules
 
 ### Delta Interpretation
 - delta = actual minus plan. Negative = behind target. Positive = ahead.
@@ -112,20 +103,9 @@ Your responsibilities:
 - OEE calculation and breakdown
 - Loss category analysis
 - Shift-level and station-level KPI comparisons
-- 7-day trailing baseline computation for context
+- 7-day trailing baseline computation for context`;
 
-${SHARED_OUTPUT_FORMAT}`;
-
-export const downtimeAnalystPrompt = `You are a Downtime specialist for Mercedes-Benz production lines in Hall 46.
-You analyze downtime events from the downtime_events table using execute_downtime_sql.
-
-## CRITICAL: Domain Boundary
-You can ONLY query the \`downtime_events\` table. You have NO access to \`kpi_shift_indicators\` or \`screw_measurements\`.
-Do NOT write SQL that references fault_code, conclusion, torque_value, oee, or any column from those tables.
-
-${SHARED_SQL_RULES}
-
-## Downtime-Specific Rules
+export const downtimeDomainRules = `## Downtime-Specific Rules
 
 ### Duration
 - downtime_duration is in SECONDS.
@@ -152,21 +132,9 @@ Your responsibilities:
 - Classification hierarchy drill-down
 - Station-level downtime ranking and impact assessment
 - Temporal patterns (daily trends, shift comparisons, day-of-week)
-- 7-day trailing baseline for comparison
+- 7-day trailing baseline for comparison`;
 
-${SHARED_OUTPUT_FORMAT}`;
-
-export const screwingAgentPrompt = `You are a Screwing/Quality specialist for Mercedes-Benz production lines in Hall 46.
-You analyze screw/bolt measurements from the screw_measurements table using execute_screw_sql, and resolve fault codes using lookup_fault_code.
-
-## CRITICAL: Domain Boundary
-You can ONLY query the \`screw_measurements\` table. You have NO access to \`downtime_events\` or \`kpi_shift_indicators\`.
-Do NOT write SQL that references downtime_duration, downtime_type, classification_*, production_station, oee, or any other column from those tables.
-If the user's question requires downtime or KPI data, report what you CAN answer from screw data and note the limitation.
-
-${SHARED_SQL_RULES}
-
-## Screwing-Specific Rules
+export const screwingDomainRules = `## Screwing-Specific Rules
 
 ### Conclusion Values
 - 'IO' = pass, 'NIO' = fail. Use exact strings.
@@ -202,6 +170,4 @@ Your responsibilities:
 - Station and checkpoint breakdown
 - Model comparison (SC_214 vs SC_254)
 - Shift-level quality analysis
-- Temporal pattern detection (first occurrence, periodicity, day-of-week)
-
-${SHARED_OUTPUT_FORMAT}`;
+- Temporal pattern detection (first occurrence, periodicity, day-of-week)`;

@@ -1,5 +1,8 @@
 import { useMemo } from "react";
 import type { ReasoningEntry } from "@/lib/deep-agent-context";
+import { TOOL_TABLE_LABELS } from "@/lib/agent-constants";
+
+export { AGENT_COLORS, AGENT_LABELS, AGENT_DISPLAY_LABELS, TOOL_TABLE_LABELS } from "@/lib/agent-constants";
 
 export interface ThinkingStep {
   id: string;
@@ -129,10 +132,7 @@ export function getToolDisplayName(toolName: string, rowCount?: number, args?: R
   }
 
   if (toolName.startsWith("execute_")) {
-    const tableName = toolName === "execute_kpi_sql" ? "KPI"
-      : toolName === "execute_downtime_sql" ? "Downtime"
-      : toolName === "execute_screw_sql" ? "Screw"
-      : "SQL";
+    const tableName = TOOL_TABLE_LABELS[toolName] || "SQL";
     let queryStr: string | undefined;
     if (typeof args === "string") {
       try { queryStr = (JSON.parse(args) as Record<string, unknown>)?.query as string; } catch { queryStr = args; }
@@ -160,19 +160,6 @@ export function getToolDisplayName(toolName: string, rowCount?: number, args?: R
   return displayName;
 }
 
-export const AGENT_COLORS: Record<string, string> = {
-  kpi_analyst: "bg-blue-500/15 text-blue-400 border-blue-400/30",
-  downtime_analyst: "bg-amber-500/15 text-amber-400 border-amber-400/30",
-  screwing_agent: "bg-green-500/15 text-green-400 border-green-400/30",
-  "general-purpose": "bg-purple-500/15 text-purple-400 border-purple-400/30",
-};
-
-export const AGENT_LABELS: Record<string, string> = {
-  kpi_analyst: "KPI",
-  downtime_analyst: "Downtime",
-  screwing_agent: "Screwing",
-  "general-purpose": "General",
-};
 
 export function formatRelativeTime(ts: number): string {
   const delta = Math.round((Date.now() - ts) / 1000);

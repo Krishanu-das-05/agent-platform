@@ -12,19 +12,13 @@ import {
   AGENT_LABELS as AGENT_SHORT_LABELS,
   ordinalSuffix,
 } from "@/lib/reasoning-utils";
+import { AGENT_DISPLAY_LABELS } from "@/lib/agent-constants";
 
 const STATUS_STYLES = {
   pending: { badge: "bg-blue-500/10 text-blue-400 border-blue-400/30", icon: Clock },
   running: { badge: "bg-amber-500/10 text-amber-400 border-amber-400/30", icon: Loader2 },
   complete: { badge: "bg-green-500/10 text-green-400 border-green-400/30", icon: CheckCircle2 },
   error: { badge: "bg-red-500/10 text-red-400 border-red-400/30", icon: AlertCircle },
-};
-
-const AGENT_DISPLAY_LABELS: Record<string, string> = {
-  kpi_analyst: "KPI Analyst",
-  downtime_analyst: "Downtime Analyst",
-  screwing_agent: "Screwing Agent",
-  "general-purpose": "General Agent",
 };
 
 interface SubagentCardProps {

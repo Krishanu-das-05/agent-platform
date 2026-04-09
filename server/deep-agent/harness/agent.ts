@@ -9,10 +9,9 @@ import { PostgresSaver } from "@langchain/langgraph-checkpoint-postgres";
 import { getConnectionString, onPoolRefresh } from "../../db/connection";
 import { createModelWithFallbacks } from "../config/models";
 import type { ReasoningEffort } from "../config/models";
-import { SUPERVISOR_PROMPT } from "../prompts/supervisor";
-import { lookupFaultCode } from "../tools/lookup-fault-code";
-import { saveUserSkill } from "../tools/save-skill";
-import { getKpiAnalyst, getDowntimeAnalyst, getScrewingAgent } from "../subagents/definitions";
+import { buildSupervisorPrompt } from "../prompts/supervisor";
+import { buildSubagentDefinitions } from "../subagents/definitions";
+import { SUPERVISOR_TOOLS } from "../registry";
 import { userContextSchema } from "../schemas/context";
 import { DeepResponseSchema } from "../schemas/response";
 import { SUPERVISOR_MIDDLEWARE, SUBAGENT_MIDDLEWARE } from "./middleware";
@@ -68,44 +67,22 @@ export async function getDeepAgent(options?: { reasoningEffort?: ReasoningEffort
   }
 
   const { saver } = await initPersistence();
-  const kpiAnalyst = getKpiAnalyst();
-  const downtimeAnalyst = getDowntimeAnalyst();
-  const screwingAgent = getScrewingAgent();
-  const subagents: SubAgent[] = [
-    {
-      name: kpiAnalyst.name,
-      description: kpiAnalyst.description,
-      systemPrompt: kpiAnalyst.systemPrompt,
-      tools: kpiAnalyst.tools as any[],
-      model: kpiAnalyst.model,
-      skills: ["/skills/"],
-      middleware: [...SUBAGENT_MIDDLEWARE],
-    },
-    {
-      name: downtimeAnalyst.name,
-      description: downtimeAnalyst.description,
-      systemPrompt: downtimeAnalyst.systemPrompt,
-      tools: downtimeAnalyst.tools as any[],
-      model: downtimeAnalyst.model,
-      skills: ["/skills/"],
-      middleware: [...SUBAGENT_MIDDLEWARE],
-    },
-    {
-      name: screwingAgent.name,
-      description: screwingAgent.description,
-      systemPrompt: screwingAgent.systemPrompt,
-      tools: screwingAgent.tools as any[],
-      model: screwingAgent.model,
-      skills: ["/skills/"],
-      middleware: [...SUBAGENT_MIDDLEWARE],
-    },
-  ];
+  const definitions = buildSubagentDefinitions();
+  const subagents: SubAgent[] = definitions.map((def) => ({
+    name: def.name,
+    description: def.description,
+    systemPrompt: def.systemPrompt,
+    tools: def.tools as any[],
+    model: def.model,
+    skills: ["/skills/"],
+    middleware: [...SUBAGENT_MIDDLEWARE],
+  }));
 
   agentInstance = createDeepAgent({
     name: "factorymind-deep-analyst",
     model: createModelWithFallbacks("supervisor", { reasoningEffort: effort }),
-    systemPrompt: SUPERVISOR_PROMPT,
-    tools: [lookupFaultCode, saveUserSkill] as any[],
+    systemPrompt: buildSupervisorPrompt(),
+    tools: SUPERVISOR_TOOLS as any[],
     responseFormat: toolStrategy(DeepResponseSchema) as any,
     contextSchema: userContextSchema,
     checkpointer: saver,

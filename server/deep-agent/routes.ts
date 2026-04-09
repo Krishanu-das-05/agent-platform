@@ -24,6 +24,7 @@ import { resolveUserId, detectAuthProvider } from "../auth/identity";
 import { WebSocketServer, WebSocket } from "ws";
 import { v4 as uuidv4 } from "uuid";
 import { getDeepAgent, createFileData, type DeepAgentInstance } from "./harness/agent";
+import { KNOWN_SUBAGENT_NAMES, SUBAGENT_PARTIAL_TOKEN_MAP } from "./registry";
 import { loadSkillFiles, loadSystemSkillFiles } from "./harness/middleware";
 import { buildSkillDirectoryListing } from "./context/schema-context";
 import { extractPartialResults, synthesizePartialResponse } from "./harness/salvage";
@@ -619,13 +620,9 @@ export function registerDeepAgentWs(httpServer: Server): void {
   console.log("[deep-agent] WebSocket handler registered at /api/deep-agent/ws");
 }
 
-const KNOWN_SUBAGENTS = ["kpi_analyst", "downtime_analyst", "screwing_agent", "general-purpose"];
+const KNOWN_SUBAGENTS = KNOWN_SUBAGENT_NAMES;
 
-const SUBAGENT_PARTIAL_TOKENS: Record<string, string> = {
-  downtime: "downtime_analyst",
-  kpi: "kpi_analyst",
-  screwing: "screwing_agent",
-};
+const SUBAGENT_PARTIAL_TOKENS = SUBAGENT_PARTIAL_TOKEN_MAP;
 
 function extractAgentFromNamespace(ns: string): string | undefined {
   const parts = ns.split(/[:./]/);
