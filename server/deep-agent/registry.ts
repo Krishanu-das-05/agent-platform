@@ -1,10 +1,10 @@
-import { executeKpiSql, executeDowntimeSql, executeScrewSql } from "./tools/execute-sql";
+import { executeKpiSql, executeDowntimeSql, executeMrsSql } from "./tools/execute-sql";
 import { lookupFaultCode } from "./tools/lookup-fault-code";
 import { saveUserSkill } from "./tools/save-skill";
 import {
   kpiDomainRules,
   downtimeDomainRules,
-  screwingDomainRules,
+  mrsDomainRules,
   SHARED_SQL_RULES,
   SHARED_OUTPUT_FORMAT,
 } from "./prompts/subagent-prompts";
@@ -87,6 +87,10 @@ export const SUBAGENT_REGISTRY: SubagentRegistryEntry[] = [
         { col: "conclusion", table: "screw_measurements" },
         { col: "downtime_duration", table: "downtime_events" },
         { col: "downtime_type", table: "downtime_events" },
+        { col: "baumuster", table: "orders_data" },
+        { col: "sales_comm", table: "orders_data" },
+        { col: "s_fault_type", table: "faults_data" },
+        { col: "band_group", table: "faults_data" },
       ],
     },
     shortLabel: "KPI",
@@ -116,6 +120,10 @@ export const SUBAGENT_REGISTRY: SubagentRegistryEntry[] = [
         { col: "torque_value", table: "screw_measurements" },
         { col: "angle_value", table: "screw_measurements" },
         { col: "measurement_date", table: "screw_measurements" },
+        { col: "baumuster", table: "orders_data" },
+        { col: "sales_comm", table: "orders_data" },
+        { col: "s_fault_type", table: "faults_data" },
+        { col: "band_group", table: "faults_data" },
       ],
     },
     shortLabel: "Downtime",
@@ -125,19 +133,26 @@ export const SUBAGENT_REGISTRY: SubagentRegistryEntry[] = [
     namespaceTokens: ["downtime"],
   },
   {
-    name: "screwing_agent",
-    modelKey: "screwing",
+    name: "mrs_analyst",
+    modelKey: "mrs",
     description:
-      "Analyzes screw/bolt quality measurements, fault codes, NIO rates from screw_measurements",
-    tools: [executeScrewSql, lookupFaultCode],
+      "Analyzes MRS manufacturing data: production orders (carlines, vehicle config), " +
+      "faults (symptom/cause/rework lifecycle), and screw/bolt quality measurements. " +
+      "Can JOIN across orders_data, faults_data, and screw_measurements via production_number.",
+    tools: [executeMrsSql, lookupFaultCode],
     reasoningEffort: "medium",
-    domainRules: screwingDomainRules,
+    rolePreamble:
+      "You are an MRS (Manufacturing Reference System) analyst for Mercedes-Benz production lines in Hall 46.",
+    domainRules: mrsDomainRules,
     supervisorDescription:
-      "Screw/bolt quality — NIO rates, fault codes, checkpoint analysis, failure patterns. Queries `screw_measurements`.",
-    sqlToolNames: ["execute_screw_sql"],
-    toolAllowedTables: { execute_screw_sql: ["screw_measurements"] },
+      "MRS manufacturing data — vehicle orders (carline, sales_comm, baumuster), " +
+      "faults (symptom/cause/rework lifecycle, cost center analysis), screw/bolt quality " +
+      "(NIO rates, fault codes). Can correlate across all MRS tables via production_number. " +
+      "Queries `orders_data`, `faults_data`, `screw_measurements`.",
+    sqlToolNames: ["execute_mrs_sql"],
+    toolAllowedTables: { execute_mrs_sql: ["orders_data", "faults_data", "screw_measurements"] },
     toolForbiddenColumns: {
-      execute_screw_sql: [
+      execute_mrs_sql: [
         { col: "downtime_duration", table: "downtime_events" },
         { col: "downtime_type", table: "downtime_events" },
         { col: "classification_1", table: "downtime_events" },
@@ -150,19 +165,24 @@ export const SUBAGENT_REGISTRY: SubagentRegistryEntry[] = [
         { col: "losses_organization", table: "kpi_shift_indicators" },
         { col: "losses_total", table: "kpi_shift_indicators" },
         { col: "oee", table: "kpi_shift_indicators" },
+        { col: "oee_target", table: "kpi_shift_indicators" },
       ],
     },
     requireWhereClause: [
       {
         table: "screw_measurements",
-        hint: "Add a filter on measurement_date, stations, conclusion, or shift.",
+        hint: "Filter on measurement_date, band_to_display, conclusion, or shift.",
+      },
+      {
+        table: "faults_data",
+        hint: "Filter on s_input_timestamp, s_costcenter, or production_number.",
       },
     ],
-    shortLabel: "Screwing",
-    displayLabel: "Screwing Agent",
+    shortLabel: "MRS",
+    displayLabel: "MRS Analyst",
     colorClasses: "bg-green-500/15 text-green-400 border-green-400/30",
-    toolDisplayLabels: { execute_screw_sql: "Screw" },
-    namespaceTokens: ["screwing"],
+    toolDisplayLabels: { execute_mrs_sql: "MRS" },
+    namespaceTokens: ["mrs", "screwing", "orders", "faults"],
   },
 ];
 

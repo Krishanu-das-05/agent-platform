@@ -81,7 +81,7 @@ export function renderBoldMarkdown(text: string): (string | { bold: true; text: 
 }
 
 export const TOOL_DISPLAY_NAMES: Record<string, string> = {
-  execute_screw_sql: "Querying screw data",
+  execute_mrs_sql: "Querying MRS data",
   execute_kpi_sql: "Querying KPI data",
   execute_downtime_sql: "Querying downtime data",
   execute_sql: "Running database query",

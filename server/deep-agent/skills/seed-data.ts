@@ -109,7 +109,7 @@ Note: Query live data for current percentages — do not rely on historical rate
     domain: "correlation",
     content: `# Cross-Domain Correlation
 
-Joining KPI, downtime, and screw measurement tables for root cause analysis.
+Joining KPI, downtime, and MRS tables for root cause analysis.
 
 ## Instructions
 
@@ -126,7 +126,15 @@ Joining KPI, downtime, and screw measurement tables for root cause analysis.
 - Time: measurement_date::date = production_day (day level)
 - Shift: Extract from screw shift field RIGHT(shift, 1) = downtime.shift_number::text
 
-### Safe CTE Pattern
+### MRS Internal Joins (orders ↔ faults ↔ screws)
+All three MRS tables link via Production Number (PN):
+- orders_data.production_number (VARCHAR) = faults_data.production_number (VARCHAR) — direct join
+- CAST(screw_measurements.id_value AS VARCHAR) = orders_data.production_number — cast required
+- CAST(screw_measurements.id_value AS VARCHAR) = faults_data.production_number — cast required
+
+Match rates: screws→orders ~85%, faults→orders ~99%.
+
+### Safe CTE Pattern (KPI + Downtime)
 \`\`\`sql
 WITH screw_summary AS (
   SELECT measurement_date::date as mdate,
@@ -148,6 +156,19 @@ downtime_summary AS (
 SELECT s.mdate, s.total_screws, s.nio_count, s.nio_rate, d.total_minutes
 FROM screw_summary s
 LEFT JOIN downtime_summary d ON s.mdate = d.production_day
+\`\`\`
+
+### MRS CTE Pattern (NIO by vehicle model)
+\`\`\`sql
+SELECT o.sales_comm, o.vehicle_type,
+  COUNT(*) AS total_screws,
+  COUNT(*) FILTER (WHERE s.conclusion = 'NIO') AS nio_count,
+  ROUND(COUNT(*) FILTER (WHERE s.conclusion = 'NIO') * 100.0 / NULLIF(COUNT(*), 0), 2) AS nio_rate
+FROM screw_measurements s
+JOIN orders_data o ON CAST(s.id_value AS VARCHAR) = o.production_number
+WHERE s.measurement_date >= '{target_date}'::date - INTERVAL '7 days'
+GROUP BY o.sales_comm, o.vehicle_type
+ORDER BY nio_rate DESC
 \`\`\`
 
 ### Unit Safety

@@ -64,6 +64,13 @@ export async function buildSchemaContext(): Promise<string> {
     { label: "Screw Conclusions", sql: `SELECT DISTINCT conclusion FROM ${schema}.screw_measurements ORDER BY conclusion` },
     { label: "Code Systems", sql: `SELECT DISTINCT code_system FROM ${schema}.screw_measurements WHERE code_system IS NOT NULL ORDER BY code_system` },
     { label: "Top Fault Codes (top 10)", sql: `SELECT fault_code, COUNT(*) as cnt FROM ${schema}.screw_measurements WHERE conclusion = 'NIO' AND fault_code IS NOT NULL GROUP BY fault_code ORDER BY cnt DESC LIMIT 10` },
+    { label: "Vehicle Types (orders)", sql: `SELECT DISTINCT vehicle_type FROM ${schema}.orders_data WHERE vehicle_type IS NOT NULL ORDER BY vehicle_type` },
+    { label: "Sales Names (top 15)", sql: `SELECT sales_comm, COUNT(*) as cnt FROM ${schema}.orders_data WHERE sales_comm IS NOT NULL GROUP BY sales_comm ORDER BY cnt DESC LIMIT 15` },
+    { label: "Baumuster (top 15)", sql: `SELECT baumuster, COUNT(*) as cnt FROM ${schema}.orders_data WHERE baumuster IS NOT NULL GROUP BY baumuster ORDER BY cnt DESC LIMIT 15` },
+    { label: "Fault Types (top 15)", sql: `SELECT s_fault_type, COUNT(*) as cnt FROM ${schema}.faults_data WHERE s_fault_type IS NOT NULL GROUP BY s_fault_type ORDER BY cnt DESC LIMIT 15` },
+    { label: "Fault Cost Centers", sql: `SELECT DISTINCT s_costcenter FROM ${schema}.faults_data WHERE s_costcenter IS NOT NULL ORDER BY s_costcenter` },
+    { label: "Rework States", sql: `SELECT DISTINCT status_rework_state FROM ${schema}.faults_data WHERE status_rework_state IS NOT NULL ORDER BY status_rework_state` },
+    { label: "Band Groups", sql: `SELECT DISTINCT band_group FROM ${schema}.faults_data WHERE band_group IS NOT NULL ORDER BY band_group` },
   ];
 
   lines.push("\n### DISTINCT Values");
@@ -84,6 +91,8 @@ export async function buildSchemaContext(): Promise<string> {
     { label: "kpi_shift_indicators", sql: `SELECT MIN(production_day) as min_date, MAX(production_day) as max_date FROM ${schema}.kpi_shift_indicators` },
     { label: "downtime_events", sql: `SELECT MIN(production_day) as min_date, MAX(production_day) as max_date FROM ${schema}.downtime_events` },
     { label: "screw_measurements", sql: `SELECT MIN(measurement_date::date) as min_date, MAX(measurement_date::date) as max_date FROM ${schema}.screw_measurements` },
+    { label: "orders_data", sql: `SELECT MIN(hall46_entry_datetime::date) as min_date, MAX(hall46_entry_datetime::date) as max_date FROM ${schema}.orders_data` },
+    { label: "faults_data", sql: `SELECT MIN(s_input_timestamp::date) as min_date, MAX(s_input_timestamp::date) as max_date FROM ${schema}.faults_data` },
   ];
 
   lines.push("\n### Data Boundaries (Date Ranges)");
@@ -122,6 +131,17 @@ export async function buildDataStatistics(): Promise<string> {
     lines.push(`- Latest screw date: ${latestDates[2].rows[0]?.max_date || "no data"}`);
   } catch {
     lines.push("- Latest dates: unavailable");
+  }
+
+  try {
+    const mrsLatest = await Promise.all([
+      query<{ max_date: string }>(`SELECT MAX(hall46_entry_datetime::date) as max_date FROM ${s}.orders_data`).catch(() => ({ rows: [{ max_date: "unavailable" }] })),
+      query<{ max_date: string }>(`SELECT MAX(s_input_timestamp::date) as max_date FROM ${s}.faults_data`).catch(() => ({ rows: [{ max_date: "unavailable" }] })),
+    ]);
+    lines.push(`- Latest orders date: ${mrsLatest[0].rows[0]?.max_date || "no data"}`);
+    lines.push(`- Latest faults date: ${mrsLatest[1].rows[0]?.max_date || "no data"}`);
+  } catch {
+    lines.push("- Latest MRS dates: unavailable");
   }
 
   try {

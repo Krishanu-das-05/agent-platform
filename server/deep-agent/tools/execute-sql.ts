@@ -152,19 +152,20 @@ export const executeDowntimeSql = tool(
   }
 );
 
-export const executeScrewSql = tool(
+export const executeMrsSql = tool(
   async ({ query: sqlQuery }, config): Promise<string> => {
     return executeQuery(sqlQuery, (config as unknown as Record<string, unknown>) || {});
   },
   {
-    name: "execute_screw_sql",
+    name: "execute_mrs_sql",
     description:
-      "Execute a read-only SQL query against the screw_measurements table only. " +
-      "Use for screw/bolt quality analysis including IO/NIO rates, fault codes, and measurement values. " +
-      "WARNING: This table has ~2.9M rows. Always include a WHERE clause to avoid full table scans. " +
+      "Execute a read-only SQL query against MRS tables: orders_data, faults_data, screw_measurements. " +
+      "Can JOIN across these tables using production_number as the join key. " +
+      "For screw→orders/faults joins: CAST(screw_measurements.id_value AS VARCHAR) = production_number. " +
+      "WARNING: screw_measurements has ~14.8M rows, faults_data has ~377K rows. Always include a WHERE clause for large tables. " +
       SQL_AGGREGATE_GUIDANCE,
     schema: z.object({
-      query: z.string().describe("The SQL SELECT query to execute against screw_measurements"),
+      query: z.string().describe("SQL SELECT query against MRS tables (orders_data, faults_data, screw_measurements)"),
     }),
   }
 );

@@ -77,7 +77,8 @@ Always include:
   AND shift != 0                    -- kpi_shift_indicators: exclude non-production
   AND shift_number != 0             -- downtime_events: exclude non-production
 
-All three tables have a band_to_display column identifying the production line.
+kpi_shift_indicators, downtime_events, and screw_measurements have a band_to_display column identifying the production line.
+orders_data and faults_data do NOT have band_to_display — use s_costcenter/band_group for faults, and other filters (production_number, vehicle_type, sales_comm) for orders.
 If the user doesn't specify a line, ask which one or analyze across all lines.
 Discover available lines from the DISTINCT Values section in the schema context.
 
@@ -233,4 +234,112 @@ Pattern: NIO by Station → SELECT unnest(stations) as station, COUNT(*) as tota
 Pattern: Top Fault Codes → SELECT fault_code, COUNT(*) as count FROM screw_measurements WHERE conclusion='NIO' AND fault_code IS NOT NULL GROUP BY fault_code ORDER BY count DESC LIMIT 10
 
 Pattern: Quality-Downtime Correlation → Use CTEs: screw_summary (date, nio_rate) + downtime_summary (date, total_seconds), JOIN on date
+
+## Orders Table (orders_data)
+
+orders_data.production_number:
+  Type: VARCHAR (PK part 1)
+  Meaning: Vehicle identifier (PN) — the universal join key across all MRS tables
+  Join to faults: f.production_number = o.production_number
+  Join to screws: CAST(s.id_value AS VARCHAR) = o.production_number
+
+orders_data.sales_comm:
+  Type: VARCHAR
+  Meaning: Human-readable vehicle name (e.g., "GLC 300 D E 4MATIC"). Most useful for identifying what car this is.
+
+orders_data.baumuster:
+  Type: VARCHAR
+  Meaning: 8-digit vehicle configuration code. First 3 digits = model series (e.g., "254" = C-Class platform).
+
+orders_data.vehicle_type:
+  Type: VARCHAR
+  Meaning: Model type code (e.g., "X254" = GLC SUV)
+
+orders_data.body_type:
+  Type: VARCHAR
+  Values: W=Sedan, V=Long version, S=Station wagon, X=SUV
+
+orders_data.steering:
+  Type: VARCHAR
+  Values: "1" = left-hand drive, "2" = right-hand drive
+
+orders_data.skid_no:
+  Type: VARCHAR (PK part 2)
+  Meaning: Skid identifier in Hall 46. Composite PK with production_number — a vehicle can have multiple rows for multiple skids.
+  Sentinel: "__NO_SKID__" if no skid assignment found.
+
+orders_data.hall46_entry_datetime:
+  Type: TIMESTAMP
+  Meaning: When vehicle first entered Hall 46. Use for date-range filtering on orders.
+
+## Faults Table (faults_data)
+
+faults_data uses column prefixes for lifecycle stages:
+  s_* = Symptom (detection — always populated)
+  c_* = Cause (diagnosis — ~47% populated)
+  r_* = Rework (repair — ~18% populated)
+
+faults_data.workstep_id:
+  Type: BIGINT (PK)
+  Meaning: Unique fault record identifier. One workstep_id = one fault through its entire lifecycle.
+
+faults_data.s_costcenter:
+  Type: VARCHAR
+  Meaning: Cost center that detected the fault. PRIMARY filter for faults.
+  H46 cost centers: 2442, 2482, 2762, 2782, 2792, 2802 → map to band_group.
+  External codes: ELFE, LOGO, VEBE, etc. → cross-department faults (band_group = NULL).
+
+faults_data.band_group:
+  Type: VARCHAR
+  Meaning: Collection of production bands derived from s_costcenter (e.g., "FW1/FW2/FW3/FW4").
+  Coverage: ~72.6%. NULL for cross-department faults.
+  WARNING: This is NOT the same as band_to_display. It contains MULTIPLE bands separated by slashes.
+
+faults_data.s_input_timestamp:
+  Type: TIMESTAMP
+  Meaning: When the fault was detected/entered. Use for date-range filtering on faults.
+
+faults_data.r_rework_duration:
+  Unit: SECONDS
+  Meaning: Rework time. Note: ~98% are 0 — limited signal currently.
+  Convert: / 60.0 for minutes, / 3600.0 for hours.
+
+faults_data.status_rework_state:
+  Values: 0 = inline fix (on the line), 2 = offline fix (taken off-line), 9 = TBD, NULL = not yet resolved
+
+faults_data.s_shift_flag:
+  Values: A, B, C (team identifier)
+
+faults_data.s_input_shift_flag:
+  Values: F = Frühschicht (morning ~06-14), S = Spätschicht (late ~14-22), N = Nachtschicht (night ~22-06)
+
+## MRS Table Relationships
+
+All three MRS tables link via Production Number (PN):
+  orders_data.production_number (VARCHAR)
+  faults_data.production_number (VARCHAR)
+  screw_measurements.id_value (INT, id_type = 'PN')
+
+CRITICAL: screw_measurements stores PN as integer id_value. To join:
+  CAST(screw_measurements.id_value AS VARCHAR) = orders_data.production_number
+  CAST(screw_measurements.id_value AS VARCHAR) = faults_data.production_number
+
+Match rates: screws→orders ~85%, faults→orders ~99%.
+
+Band/line filtering per MRS table:
+  screw_measurements → band_to_display (individual band, e.g., 'FW4')
+  faults_data → s_costcenter (primary), band_group (collection of bands)
+  orders_data → no band column; filter by PN, date, vehicle_type, sales_comm
+
+## MRS Query Pattern Templates
+
+Pattern: NIO Rate by Vehicle Model → SELECT o.sales_comm, COUNT(*) as total, COUNT(*) FILTER (WHERE s.conclusion='NIO') as nio, ROUND(COUNT(*) FILTER (WHERE s.conclusion='NIO')*100.0/NULLIF(COUNT(*),0),2) as nio_rate FROM screw_measurements s JOIN orders_data o ON CAST(s.id_value AS VARCHAR) = o.production_number WHERE s.measurement_date >= ? GROUP BY o.sales_comm ORDER BY nio_rate DESC
+
+Pattern: Fault Rate by Model → SELECT o.sales_comm, COUNT(DISTINCT o.production_number) as vehicles, COUNT(f.workstep_id) as faults, ROUND(COUNT(f.workstep_id)::numeric/NULLIF(COUNT(DISTINCT o.production_number),0),1) as faults_per_vehicle FROM orders_data o LEFT JOIN faults_data f ON o.production_number = f.production_number GROUP BY o.sales_comm ORDER BY faults_per_vehicle DESC
+
+Pattern: Faults by Cost Center → SELECT s_costcenter, band_group, COUNT(*) as fault_count, COUNT(*) FILTER (WHERE status_rework_state = '0') as inline_fixes, COUNT(*) FILTER (WHERE status_rework_state = '2') as offline_fixes FROM faults_data WHERE s_input_timestamp >= ? GROUP BY s_costcenter, band_group ORDER BY fault_count DESC
+
+Pattern: Screws → Orders Join → CAST(screw_measurements.id_value AS VARCHAR) = orders_data.production_number
+
+Pattern: Faults → Orders Join → faults_data.production_number = orders_data.production_number
 `;
