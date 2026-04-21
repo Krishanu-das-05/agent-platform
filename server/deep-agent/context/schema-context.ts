@@ -67,7 +67,7 @@ export async function buildSchemaContext(): Promise<string> {
     { label: "Vehicle Types (orders)", sql: `SELECT DISTINCT vehicle_type FROM ${schema}.orders_data WHERE vehicle_type IS NOT NULL ORDER BY vehicle_type` },
     { label: "Sales Names (top 15)", sql: `SELECT sales_comm, COUNT(*) as cnt FROM ${schema}.orders_data WHERE sales_comm IS NOT NULL GROUP BY sales_comm ORDER BY cnt DESC LIMIT 15` },
     { label: "Baumuster (top 15)", sql: `SELECT baumuster, COUNT(*) as cnt FROM ${schema}.orders_data WHERE baumuster IS NOT NULL GROUP BY baumuster ORDER BY cnt DESC LIMIT 15` },
-    { label: "Fault Types (top 15)", sql: `SELECT s_fault_type, COUNT(*) as cnt FROM ${schema}.faults_data WHERE s_fault_type IS NOT NULL GROUP BY s_fault_type ORDER BY cnt DESC LIMIT 15` },
+    { label: "Fault Types (top 15)", sql: `SELECT s_fault_type, s_fault_type_desc_en, s_fault_type_desc_de, COUNT(*) as cnt FROM ${schema}.faults_data WHERE s_fault_type IS NOT NULL GROUP BY s_fault_type, s_fault_type_desc_en, s_fault_type_desc_de ORDER BY cnt DESC LIMIT 15` },
     { label: "Fault Cost Centers", sql: `SELECT DISTINCT s_costcenter FROM ${schema}.faults_data WHERE s_costcenter IS NOT NULL ORDER BY s_costcenter` },
     { label: "Rework States", sql: `SELECT DISTINCT status_rework_state FROM ${schema}.faults_data WHERE status_rework_state IS NOT NULL ORDER BY status_rework_state` },
     { label: "Band Groups", sql: `SELECT DISTINCT band_group FROM ${schema}.faults_data WHERE band_group IS NOT NULL ORDER BY band_group` },

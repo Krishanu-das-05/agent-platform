@@ -186,6 +186,10 @@ DRILL-DOWN PATTERN:
    BAD:  SELECT actual + plan FROM kpi_shift_indicators    -- text concatenation!
    GOOD: SELECT CAST(actual AS NUMERIC) + CAST(plan AS NUMERIC) FROM kpi_shift_indicators
 
+9. Showing raw fault codes without descriptions:
+   BAD:  SELECT s_fault_type, COUNT(*) FROM faults_data GROUP BY s_fault_type
+   GOOD: SELECT s_fault_type, s_fault_type_desc_en, s_fault_type_desc_de, COUNT(*) FROM faults_data GROUP BY s_fault_type, s_fault_type_desc_en, s_fault_type_desc_de
+
 ## Screw Measurements Table
 
 screw_measurements: see row counts in schema above
@@ -338,6 +342,10 @@ Pattern: NIO Rate by Vehicle Model → SELECT o.sales_comm, COUNT(*) as total, C
 Pattern: Fault Rate by Model → SELECT o.sales_comm, COUNT(DISTINCT o.production_number) as vehicles, COUNT(f.workstep_id) as faults, ROUND(COUNT(f.workstep_id)::numeric/NULLIF(COUNT(DISTINCT o.production_number),0),1) as faults_per_vehicle FROM orders_data o LEFT JOIN faults_data f ON o.production_number = f.production_number GROUP BY o.sales_comm ORDER BY faults_per_vehicle DESC
 
 Pattern: Faults by Cost Center → SELECT s_costcenter, band_group, COUNT(*) as fault_count, COUNT(*) FILTER (WHERE status_rework_state = '0') as inline_fixes, COUNT(*) FILTER (WHERE status_rework_state = '2') as offline_fixes FROM faults_data WHERE s_input_timestamp >= ? GROUP BY s_costcenter, band_group ORDER BY fault_count DESC
+
+Pattern: Top Fault Types with Descriptions → SELECT s_fault_type, s_fault_type_desc_en, s_fault_type_desc_de, COUNT(*) as fault_count FROM faults_data WHERE s_input_timestamp >= ? GROUP BY s_fault_type, s_fault_type_desc_en, s_fault_type_desc_de ORDER BY fault_count DESC LIMIT 10
+
+Pattern: Top Fault Locations with Descriptions → SELECT s_fault_location, s_fault_location_desc_en, s_fault_location_desc_de, COUNT(*) as fault_count FROM faults_data WHERE s_input_timestamp >= ? GROUP BY s_fault_location, s_fault_location_desc_en, s_fault_location_desc_de ORDER BY fault_count DESC LIMIT 10
 
 Pattern: Screws → Orders Join → CAST(screw_measurements.id_value AS VARCHAR) = orders_data.production_number
 

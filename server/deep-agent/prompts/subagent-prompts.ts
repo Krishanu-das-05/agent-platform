@@ -194,9 +194,11 @@ To correlate faults with screw data by band: get the \`band_group\` from faults 
 ### Faults Table (faults_data) — Column Prefix Convention
 Each row = one fault record. A fault evolves through three lifecycle stages in the SAME row:
 
-**Symptom (s_\\*) — ALWAYS populated** (when/where the fault was detected):
+**Symptom (s_\*) — ALWAYS populated** (when/where the fault was detected):
 - \`s_fault_type\`: fault type code (e.g., "10", "C7")
+- \`s_fault_type_desc_en\` / \`s_fault_type_desc_de\`: English / German description (e.g., EN: "scratch", DE: "Kratzer")
 - \`s_fault_location\`: vehicle location code where fault was found
+- \`s_fault_location_desc_en\` / \`s_fault_location_desc_de\`: English / German description (e.g., EN: "Paint rear door left", DE: "Lack Fondtür links")
 - \`s_costcenter\`: cost center that detected the fault — **primary filter for faults**
 - \`s_comment\`: free-text worker description of the issue
 - \`s_checkpoint\`: checkpoint where issue was detected
@@ -204,8 +206,8 @@ Each row = one fault record. A fault evolves through three lifecycle stages in t
 - \`s_shift_flag\`: team A, B, or C
 - \`s_input_shift_flag\`: time of day — F=Frühschicht (morning), S=Spätschicht (late), N=Nachtschicht (night)
 
-**Cause (c_\\*) — ~47% populated** (root cause diagnosis):
-- \`c_fault_type\`, \`c_fault_location\`, \`c_costcenter\`, \`c_input_timestamp\`
+**Cause (c_\*) — ~47% populated** (root cause diagnosis):
+- \`c_fault_type\`, \`c_fault_type_desc_en\`, \`c_fault_type_desc_de\`, \`c_fault_location\`, \`c_fault_location_desc_en\`, \`c_fault_location_desc_de\`, \`c_costcenter\`, \`c_input_timestamp\`
 - \`c_faultpriority\`: fault severity level
 - \`c_comment\`: free-text cause description
 - \`c_checkpoint\`, \`c_shift_flag\`
@@ -219,6 +221,8 @@ Each row = one fault record. A fault evolves through three lifecycle stages in t
 **Status**:
 - \`status_rework_state\`: 0 = inline fix (on the line), 2 = offline fix (taken off-line), 9 = TBD, NULL = not yet resolved
 - \`band_group\`: derived from s_costcenter (see mapping above)
+
+**Display Rule**: ALWAYS include \`_desc_en\` and/or \`_desc_de\` columns alongside codes for human-readable output. Choose based on the language the user is communicating in. When uncertain, include both.
 
 **Other**:
 - \`workstep_id\` (PK): unique fault record identifier
@@ -277,7 +281,8 @@ LIMIT 100
 
 #### Faults → Orders (get vehicle details for faults)
 \`\`\`sql
-SELECT f.production_number, f.s_fault_type, f.band_group,
+SELECT f.production_number, f.s_fault_type, f.s_fault_type_desc_en, f.s_fault_type_desc_de,
+       f.s_fault_location, f.s_fault_location_desc_en, f.s_fault_location_desc_de, f.band_group,
        o.sales_comm, o.vehicle_type, o.paint_bottom_desc
 FROM faults_data f
 JOIN orders_data o ON f.production_number = o.production_number
