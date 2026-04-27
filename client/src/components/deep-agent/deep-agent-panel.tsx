@@ -14,6 +14,7 @@ import { ClarificationCard } from "./clarification-card";
 import { InvestigationTimeline } from "./investigation-timeline";
 import { SkillsPanel } from "./skills-panel";
 import { CheckpointOfferBanner, PartialResultsBadge } from "./checkpoint-offer-banner";
+import { ScorecardGrid } from "./scorecard-grid";
 
 const CONFIDENCE_STYLES = {
   high: "bg-green-500/10 text-green-400 border-green-400/30",
@@ -224,33 +225,7 @@ export function DeepAgentPanel() {
         onScroll={handleScroll}
       >
         {messages.length === 0 && !isStreaming ? (
-          <div className="flex flex-col items-center justify-center h-full text-center px-4">
-            <div className="p-3 rounded-full bg-gradient-to-br from-violet-500/10 to-blue-500/10 mb-3">
-              <Brain className="h-6 w-6 text-violet-400/60" />
-            </div>
-            <h3 className="font-medium text-sm mb-1">Deep Analysis Mode</h3>
-            <p className="text-[11px] text-muted-foreground leading-relaxed max-w-[280px]">
-              Multi-agent investigation with KPI, downtime, and quality specialists.
-              Ask complex questions requiring cross-domain analysis.
-            </p>
-            <div className="mt-4 space-y-1.5 w-full max-w-[300px]">
-              {[
-                "Why did production drop last Tuesday?",
-                "Correlate downtime at station 324 with screw quality",
-                "Show me the OEE trend for the past 2 weeks",
-              ].map((q) => (
-                <button
-                  key={q}
-                  onClick={() => sendMessage(q)}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-md border border-border/50 bg-muted/30 hover:bg-muted/50 transition-colors text-left text-xs"
-                  data-testid={`deep-suggestion-${q.slice(0, 20)}`}
-                >
-                  <Brain className="h-3 w-3 text-violet-400 shrink-0" />
-                  <span>{q}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+          <ScorecardGrid onSelect={(question) => sendMessage(question)} />
         ) : (
           <>
             {messages.map((message) => (

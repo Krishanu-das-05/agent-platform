@@ -30,6 +30,7 @@ import { buildSkillDirectoryListing } from "./context/schema-context";
 import { extractPartialResults, synthesizePartialResponse } from "./harness/salvage";
 import { query as dbQuery, markStreamActive, markStreamDone } from "../db/connection";
 import { DeepResponseSchema } from "./schemas/response";
+import { getScorecards } from "./scorecards/scorecard-scanner";
 
 const CHECKPOINT_OFFER_INTERVAL_MS = parseInt(process.env.DEEP_CHECKPOINT_OFFER_MS || "240000", 10);
 const HARD_CEILING_MS = parseInt(process.env.DEEP_HARD_CEILING_MS || "600000", 10);
@@ -1375,6 +1376,16 @@ export function registerDeepAgentRoutes(app: Express): void {
     } catch (err) {
       console.error("[deep-agent] User skill delete error:", err);
       res.status(500).json({ error: "Failed to delete user skill" });
+    }
+  });
+
+  app.get("/api/deep-agent/scorecards", async (_req: Request, res: Response) => {
+    try {
+      const scorecards = await getScorecards();
+      res.json({ scorecards });
+    } catch (err) {
+      console.error("[deep-agent] Scorecards fetch error:", err);
+      res.status(500).json({ error: "Failed to fetch scorecards" });
     }
   });
 
