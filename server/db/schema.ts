@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, numeric, date, timestamp, boolean, index } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, numeric, date, timestamp, boolean, index, uniqueIndex, jsonb } from "drizzle-orm/pg-core";
 
 /**
  * KPI Shift Indicators Table
@@ -191,4 +191,22 @@ export const deepAgentThreads = pgTable("deep_agent_threads", {
 
 export type DeepAgentThread = typeof deepAgentThreads.$inferSelect;
 export type NewDeepAgentThread = typeof deepAgentThreads.$inferInsert;
+
+export const precomputedScorecards = pgTable("precomputed_scorecards", {
+  id: serial("id").primaryKey(),
+  scorecardId: text("scorecard_id").notNull(),
+  dataDate: text("data_date").notNull(),
+  threadId: text("thread_id").notNull(),
+  question: text("question").notNull(),
+  response: jsonb("response").notNull(),
+  status: text("status").notNull().default("completed"),
+  error: text("error"),
+  computedAt: timestamp("computed_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("idx_precomputed_scorecards_id").on(table.scorecardId),
+  uniqueIndex("idx_precomputed_scorecards_unique").on(table.scorecardId, table.dataDate),
+]);
+
+export type PrecomputedScorecard = typeof precomputedScorecards.$inferSelect;
+export type NewPrecomputedScorecard = typeof precomputedScorecards.$inferInsert;
 

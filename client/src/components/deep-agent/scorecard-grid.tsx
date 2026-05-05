@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/shared/skeleton-loader";
 import {
-  Wrench, Package, AlertTriangle, Clock, Gauge, Loader2, AlertCircle,
+  Wrench, Package, AlertTriangle, Clock, Gauge, Loader2, AlertCircle, Zap,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -15,6 +15,12 @@ interface ScorecardResult {
   tags?: string[];
 }
 
+interface PrecomputedInfo {
+  available: boolean;
+  computedAt: string;
+  threadId: string;
+}
+
 interface ScorecardData {
   id: string;
   title: string;
@@ -23,6 +29,7 @@ interface ScorecardData {
   result: ScorecardResult;
   question: string;
   skillId?: string;
+  precomputed?: PrecomputedInfo;
 }
 
 const STATUS_STYLES = {
@@ -69,7 +76,13 @@ function ScorecardCard({ scorecard, onClick }: { scorecard: ScorecardData; onCli
     >
       <div className="flex items-center gap-2 mb-2">
         <Icon className="h-3.5 w-3.5 text-muted-foreground" />
-        <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">{title}</span>
+        <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider flex-1">{title}</span>
+        {scorecard.precomputed?.available && (
+          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-violet-500/15 text-violet-400 text-[9px] font-medium">
+            <Zap className="h-2.5 w-2.5" />
+            Ready
+          </span>
+        )}
       </div>
 
       <div className="flex items-baseline gap-2 mb-1">
@@ -135,7 +148,7 @@ function ScorecardSkeleton() {
   );
 }
 
-export function ScorecardGrid({ onSelect }: { onSelect: (question: string) => void }) {
+export function ScorecardGrid({ onSelect }: { onSelect: (question: string, scorecardId?: string, precomputed?: PrecomputedInfo) => void }) {
   const { data, isLoading, error } = useQuery<{ scorecards: ScorecardData[] }>({
     queryKey: ["/api/deep-agent/scorecards"],
     queryFn: async () => {
@@ -189,7 +202,7 @@ export function ScorecardGrid({ onSelect }: { onSelect: (question: string) => vo
         <ScorecardCard
           key={scorecard.id}
           scorecard={scorecard}
-          onClick={() => onSelect(scorecard.question)}
+          onClick={() => onSelect(scorecard.question, scorecard.id, scorecard.precomputed)}
         />
       ))}
       <p className="text-[10px] text-muted-foreground text-center pt-2">

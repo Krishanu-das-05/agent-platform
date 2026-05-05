@@ -47,6 +47,7 @@ export function DeepAgentPanel() {
     skipClarification,
     sendContinue,
     sendSynthesizePartial,
+    loadPrecomputedResult,
   } = useDeepAgent();
 
   const { selectedDay, selectedStation, selectedType, selectedHour } = useVariance();
@@ -225,7 +226,13 @@ export function DeepAgentPanel() {
         onScroll={handleScroll}
       >
         {messages.length === 0 && !isStreaming ? (
-          <ScorecardGrid onSelect={(question) => sendMessage(question)} />
+          <ScorecardGrid onSelect={async (question, scorecardId) => {
+            if (scorecardId) {
+              const loaded = await loadPrecomputedResult(scorecardId, question);
+              if (loaded) return;
+            }
+            sendMessage(question);
+          }} />
         ) : (
           <>
             {messages.map((message) => (

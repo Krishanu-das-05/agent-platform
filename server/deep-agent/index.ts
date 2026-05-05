@@ -1,5 +1,6 @@
 import { getDeepAgent, initPersistence } from "./harness/agent";
 import { seedSystemSkills } from "./skills/seed-data";
+import { startPrecomputeScheduler } from "./scorecards/precompute-runner";
 
 export async function initializeDeepAgent(): Promise<void> {
   console.log("[deep-agent] Initializing Deep Agent harness...");
@@ -13,6 +14,8 @@ export async function initializeDeepAgent(): Promise<void> {
 
     await getDeepAgent();
     console.log("[deep-agent] Deep Agent harness ready");
+
+    startPrecomputeScheduler();
   } catch (err) {
     console.error("[deep-agent] Initialization failed:", err);
     throw err;

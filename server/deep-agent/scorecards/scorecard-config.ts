@@ -67,6 +67,12 @@ function formatDate(isoDate: string): string {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
+function priorDate(isoDate: string): string {
+  const d = new Date(isoDate + "T00:00:00");
+  d.setDate(d.getDate() - 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 function injectTemplate(template: string, data: Record<string, string>): string {
   let result = template;
   for (const [key, value] of Object.entries(data)) {
@@ -185,14 +191,14 @@ const screwsNioRate: ScorecardConfig = {
     const tags = (nioCodes?.rows || []).map((r) => String(r.fault_code));
 
     const subMetric = yesterdayRate > 0
-      ? `${nioRate > yesterdayRate ? "+" : ""}${formatNumber(nioRate - yesterdayRate)} vs prior day`
+      ? `${nioRate > yesterdayRate ? "+" : ""}${formatNumber(nioRate - yesterdayRate)} vs ${formatDate(priorDate(dates.screw))}`
       : undefined;
 
     return {
       headline: { value: `${formatNumber(nioRate, 2)}%`, label: `NIO-Rate H46 · ${formatDate(dates.screw)}` },
       status: computeStatus(nioRate, fiveDayRate || yesterdayRate || nioRate, true),
       subMetric,
-      columnHeaders: [formatDate(dates.screw), "Prior Day", "5-Day"],
+      columnHeaders: [formatDate(dates.screw), formatDate(priorDate(dates.screw)), "5-Day"],
       rows: rows.length > 0 ? rows : undefined,
       tags: tags.length > 0 ? tags : undefined,
     };
@@ -210,7 +216,7 @@ const ordersOverview: ScorecardConfig = {
   icon: "package",
   skillId: "orders-deep-dive",
   questionTemplate:
-    "On {date}, the order volume is {totalOrders} ({trend} vs prior day). Top vehicle types: {vehicleTypes}. Analyze the production order situation — identify any anomalies in vehicle mix, completion rates, and trends.",
+    "On {date}, the order volume is {totalOrders} ({trend}). Top vehicle types: {vehicleTypes}. Analyze the production order situation — identify any anomalies in vehicle mix, completion rates, and trends.",
 
   buildQueries: (dates) => [
     {
@@ -265,7 +271,7 @@ const ordersOverview: ScorecardConfig = {
 
     const delta = totalYesterday > 0 ? totalToday - totalYesterday : 0;
     const subMetric = totalYesterday > 0
-      ? `${delta >= 0 ? "+" : ""}${delta} vs prior day`
+      ? `${delta >= 0 ? "+" : ""}${delta} vs ${formatDate(priorDate(dates.orders))}`
       : undefined;
 
     const rows = (vehicleTypes?.rows || []).map((r) => ({
@@ -296,7 +302,7 @@ const faultsSummary: ScorecardConfig = {
   icon: "alert-triangle",
   skillId: "faults-deep-dive",
   questionTemplate:
-    "On {date}, the fault count is {totalFaults} ({trend} vs prior day). Top fault types: {faultTypes}. Top cost centers: {costCenters}. Analyze the fault situation — identify patterns, rework rates, and correlations with production volumes.",
+    "On {date}, the fault count is {totalFaults} ({trend}). Top fault types: {faultTypes}. Top cost centers: {costCenters}. Analyze the fault situation — identify patterns, rework rates, and correlations with production volumes.",
 
   buildQueries: (dates) => [
     {
@@ -366,7 +372,7 @@ const faultsSummary: ScorecardConfig = {
 
     const delta = totalYesterday > 0 ? totalToday - totalYesterday : 0;
     const subMetric = totalYesterday > 0
-      ? `${delta >= 0 ? "+" : ""}${delta} vs prior day`
+      ? `${delta >= 0 ? "+" : ""}${delta} vs ${formatDate(priorDate(dates.faults))}`
       : undefined;
 
     const rows = (faultTypes?.rows || []).map((r) => ({
@@ -397,7 +403,7 @@ const downtimeOverview: ScorecardConfig = {
   icon: "clock",
   skillId: "downtime-deep-dive",
   questionTemplate:
-    "On {date}, total downtime is {totalMinutes} minutes ({trend} vs 7-day avg). Top stations: {stations}. Top categories: {categories}. Analyze the downtime situation — identify root causes, station patterns, and category breakdown.",
+    "On {date}, total downtime is {totalMinutes} minutes ({trend}). Top stations: {stations}. Top categories: {categories}. Analyze the downtime situation — identify root causes, station patterns, and category breakdown.",
 
   buildQueries: (dates) => [
     {

@@ -119,6 +119,7 @@ interface DeepAgentContextType {
   skipClarification: () => void;
   sendContinue: () => void;
   sendSynthesizePartial: () => void;
+  loadPrecomputedResult: (scorecardId: string, question: string) => Promise<boolean>;
 }
 
 const DeepAgentContext = createContext<DeepAgentContextType | null>(null);
@@ -871,6 +872,51 @@ export function DeepAgentProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const loadPrecomputedResult = useCallback(
+    async (scorecardId: string, question: string): Promise<boolean> => {
+      try {
+        const res = await fetch(`/api/deep-agent/scorecards/precomputed/${encodeURIComponent(scorecardId)}`);
+        if (!res.ok) return false;
+        const data = await res.json();
+        if (!data.precomputed) return false;
+
+        const { response, threadId: preThreadId } = data.precomputed;
+        if (!response) return false;
+
+        await fetch(`/api/deep-agent/scorecards/precomputed/${encodeURIComponent(scorecardId)}/claim`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-user-id": getUserId() },
+        });
+
+        const userMsg: DeepMessage = {
+          id: `user-${Date.now()}`,
+          role: "user",
+          content: question,
+          timestamp: new Date(),
+        };
+        const assistantMsg: DeepMessage = {
+          id: `assistant-${Date.now()}`,
+          role: "assistant",
+          content: response.summary || "",
+          blocks: response.blocks,
+          confidence: response.confidence,
+          followUpQuestions: response.followUpQuestions,
+          timestamp: new Date(),
+        };
+
+        setMessages([userMsg, assistantMsg]);
+        setThreadId(preThreadId);
+        setHasCompletedAnalysis(true);
+        setError(null);
+        return true;
+      } catch (err) {
+        console.warn("[deep-agent] Failed to load precomputed result:", err);
+        return false;
+      }
+    },
+    []
+  );
+
   return (
     <DeepAgentContext.Provider
       value={{
@@ -899,6 +945,7 @@ export function DeepAgentProvider({ children }: { children: ReactNode }) {
         skipClarification,
         sendContinue,
         sendSynthesizePartial,
+        loadPrecomputedResult,
       }}
     >
       {children}
