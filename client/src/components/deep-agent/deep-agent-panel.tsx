@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   Send, Loader2, AlertCircle, Brain, Calendar, MapPin, Tag, Clock,
   MessageCircle, BookOpen, ChevronDown, ChevronRight, ArrowDown, CheckCircle2,
+  History,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DeepBlockRenderer } from "./deep-block-renderer";
@@ -15,6 +16,7 @@ import { InvestigationTimeline } from "./investigation-timeline";
 import { SkillsPanel } from "./skills-panel";
 import { CheckpointOfferBanner, PartialResultsBadge } from "./checkpoint-offer-banner";
 import { ScorecardGrid } from "./scorecard-grid";
+import { ThreadHistorySidebar } from "./thread-history-sidebar";
 
 const CONFIDENCE_STYLES = {
   high: "bg-green-500/10 text-green-400 border-green-400/30",
@@ -59,6 +61,9 @@ export function DeepAgentPanel() {
   const [analysisCollapsed, setAnalysisCollapsed] = useState(false);
   const [showScrollButton, setShowScrollButton] = useState(false);
   const [threadMetaFromServer, setThreadMetaFromServer] = useState<{ messageCount: number; turnCount: number } | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(() => {
+    try { return localStorage.getItem("deep-agent-sidebar-open") === "true"; } catch { return false; }
+  });
 
   const hasContext = selectedDay || selectedStation || selectedType || selectedHour;
   const allSubagents = Array.from(subagents.values());
@@ -160,12 +165,22 @@ export function DeepAgentPanel() {
     sendMessage(question);
   };
 
+  const toggleSidebar = useCallback(() => {
+    setSidebarOpen((prev) => {
+      const next = !prev;
+      try { localStorage.setItem("deep-agent-sidebar-open", String(next)); } catch {}
+      return next;
+    });
+  }, []);
+
   if (showSkills) {
     return <SkillsPanel onClose={() => setShowSkills(false)} />;
   }
 
   return (
-    <div className="flex flex-col h-full" data-testid="deep-agent-panel">
+    <div className="flex h-full" data-testid="deep-agent-panel">
+      <ThreadHistorySidebar open={sidebarOpen} onClose={() => { setSidebarOpen(false); try { localStorage.setItem("deep-agent-sidebar-open", "false"); } catch {} }} />
+      <div className="flex flex-col flex-1 min-w-0">
       <div className="flex items-center justify-between px-4 py-2 border-b">
         <div className="flex flex-col">
           <div className="flex items-center gap-2">
@@ -179,6 +194,9 @@ export function DeepAgentPanel() {
           )}
         </div>
         <div className="flex items-center gap-1">
+          <Button variant="ghost" size="icon" onClick={toggleSidebar} data-testid="button-deep-history" className="h-7 w-7">
+            <History className="h-3.5 w-3.5" />
+          </Button>
           <Button variant="ghost" size="icon" onClick={() => setShowSkills(true)} data-testid="button-deep-skills" className="h-7 w-7 relative">
             <BookOpen className="h-3.5 w-3.5" />
             {savedSkills.length > 0 && (
@@ -426,6 +444,7 @@ export function DeepAgentPanel() {
         <p className="text-[10px] text-muted-foreground text-center mt-1.5">
           Multi-agent deep analysis with cross-domain correlation
         </p>
+      </div>
       </div>
     </div>
   );

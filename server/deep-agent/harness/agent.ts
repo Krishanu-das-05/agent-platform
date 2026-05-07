@@ -5,6 +5,7 @@ import {
   type SubAgent,
 } from "deepagents";
 import { toolStrategy } from "langchain";
+import pg from "pg";
 import { PostgresSaver } from "@langchain/langgraph-checkpoint-postgres";
 import { getConnectionString, onPoolRefresh } from "../../db/connection";
 import { createModelWithFallbacks } from "../config/models";
@@ -38,8 +39,19 @@ async function initPersistence(): Promise<{
   }
 
   const connString = getConnectionString();
+  const pool = new pg.Pool({
+    connectionString: connString,
+    max: 5,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 5000,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10000,
+  });
+  pool.on('error', (err) => {
+    console.error('[deep-agent-checkpointer] Idle client error:', err.message);
+  });
 
-  postgresSaver = PostgresSaver.fromConnString(connString);
+  postgresSaver = new PostgresSaver(pool);
   await postgresSaver.setup();
 
   onPoolRefresh(() => {
@@ -48,7 +60,9 @@ async function initPersistence(): Promise<{
     postgresSaver = null;
     agentInstance = null;
     if (oldSaver) {
-      Promise.resolve((oldSaver as any).end?.()).catch(() => {});
+      setTimeout(() => {
+        Promise.resolve((oldSaver as any).end?.()).catch(() => {});
+      }, 30_000);
     }
   });
 

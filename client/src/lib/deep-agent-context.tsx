@@ -14,6 +14,8 @@ import type { DeepResponse, DeepResponseBlock } from "@shared/schema";
 import { getToolDisplayName } from "@/lib/reasoning-utils";
 import { queryClient } from "@/lib/queryClient";
 
+const THREADS_QUERY_KEY = ["/api/deep-agent/threads"];
+
 export interface LoadedSkills {
   systemSkills: string[];
   userSkills: string[];
@@ -115,6 +117,7 @@ interface DeepAgentContextType {
   sendMessage: (text?: string) => void;
   createThread: () => Promise<void>;
   handleNewChat: () => void;
+  loadThread: (threadId: string, messages: DeepMessage[]) => void;
   respondToClarification: (response: string) => void;
   skipClarification: () => void;
   sendContinue: () => void;
@@ -207,6 +210,34 @@ export function DeepAgentProvider({ children }: { children: ReactNode }) {
     setLoadedSkills(null);
     setSavedSkills([]);
     setThreadId(null);
+    setIsStreaming(false);
+    streamingContentRef.current = "";
+    reasoningRef.current = "";
+    reasoningEntriesRef.current = [];
+    activeToolCallsRef.current = new Map();
+    subagentInvocationCountRef.current = new Map();
+    activeSubagentKeyRef.current = null;
+    agentToKeyMapRef.current = new Map();
+    queryClient.invalidateQueries({ queryKey: THREADS_QUERY_KEY });
+  }, [cleanupWs]);
+
+  const loadThread = useCallback((loadThreadId: string, loadedMessages: DeepMessage[]) => {
+    cleanupWs();
+    setMessages(loadedMessages);
+    setThreadId(loadThreadId);
+    setError(null);
+    setSubagents(new Map());
+    setToolProgress([]);
+    setResearchPlan([]);
+    setStreamingContent("");
+    setClarification(null);
+    setCheckpointOffer(null);
+    setActivityLog([]);
+    setReasoningContent("");
+    setReasoningEntries([]);
+    setHasCompletedAnalysis(true);
+    setLoadedSkills(null);
+    setSavedSkills([]);
     setIsStreaming(false);
     streamingContentRef.current = "";
     reasoningRef.current = "";
@@ -704,6 +735,7 @@ export function DeepAgentProvider({ children }: { children: ReactNode }) {
         setStreamingContent("");
         streamingContentRef.current = "";
         setCheckpointOffer(null);
+        queryClient.invalidateQueries({ queryKey: THREADS_QUERY_KEY });
         break;
 
       case "checkpoint_offer": {
@@ -880,13 +912,16 @@ export function DeepAgentProvider({ children }: { children: ReactNode }) {
         const data = await res.json();
         if (!data.precomputed) return false;
 
-        const { response, threadId: preThreadId } = data.precomputed;
+        const { response } = data.precomputed;
         if (!response) return false;
 
-        await fetch(`/api/deep-agent/scorecards/precomputed/${encodeURIComponent(scorecardId)}/claim`, {
+        const claimRes = await fetch(`/api/deep-agent/scorecards/precomputed/${encodeURIComponent(scorecardId)}/claim`, {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-user-id": getUserId() },
         });
+        if (!claimRes.ok) return false;
+        const claimData = await claimRes.json();
+        const claimedThreadId = claimData.threadId;
 
         const userMsg: DeepMessage = {
           id: `user-${Date.now()}`,
@@ -905,9 +940,10 @@ export function DeepAgentProvider({ children }: { children: ReactNode }) {
         };
 
         setMessages([userMsg, assistantMsg]);
-        setThreadId(preThreadId);
+        setThreadId(claimedThreadId);
         setHasCompletedAnalysis(true);
         setError(null);
+        queryClient.invalidateQueries({ queryKey: THREADS_QUERY_KEY });
         return true;
       } catch (err) {
         console.warn("[deep-agent] Failed to load precomputed result:", err);
@@ -941,6 +977,7 @@ export function DeepAgentProvider({ children }: { children: ReactNode }) {
         sendMessage,
         createThread,
         handleNewChat,
+        loadThread,
         respondToClarification,
         skipClarification,
         sendContinue,

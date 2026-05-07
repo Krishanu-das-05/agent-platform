@@ -182,6 +182,7 @@ export const deepAgentThreads = pgTable("deep_agent_threads", {
   threadId: text("thread_id").notNull().unique(),
   userId: text("user_id").notNull(),
   title: text("title").notNull().default("New Investigation"),
+  messages: jsonb("messages"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [

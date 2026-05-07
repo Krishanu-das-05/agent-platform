@@ -113,12 +113,14 @@ export function registerDeepAgentWs(httpServer: Server): void {
       if (responseSent) return;
       responseSent = true;
       try {
+        let salvageResponseData: Record<string, unknown> | null = null;
         if (activeAgent && activeResolvedThreadId) {
           const finalState = await activeAgent.getState({
             configurable: { thread_id: activeResolvedThreadId, user_id: activeResolvedUserId },
           } as AgentRunnableConfig);
           const partial = extractPartialResults(finalState);
           const synthesized = await synthesizePartialResponse(partial.question, partial.completed, partial.incomplete);
+          salvageResponseData = synthesized as Record<string, unknown>;
           if (ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({
               type: "response",
@@ -130,17 +132,18 @@ export function registerDeepAgentWs(httpServer: Server): void {
           }
           console.log(`[deep-agent-ws] Salvage flow completed — ${partial.completed.length} completed, ${partial.incomplete.length} incomplete`);
         } else {
+          salvageResponseData = {
+            summary: "The investigation was interrupted before results could be gathered.",
+            blocks: null,
+            confidence: "low",
+            followUpQuestions: ["Can you retry the analysis?"],
+          };
           if (ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({
               type: "response",
               partial: true,
               threadId: activeThreadId,
-              data: {
-                summary: "The investigation was interrupted before results could be gathered.",
-                blocks: null,
-                confidence: "low",
-                followUpQuestions: ["Can you retry the analysis?"],
-              },
+              data: salvageResponseData,
             }));
             ws.send(JSON.stringify({ type: "stream_end", threadId: activeThreadId }));
           }
@@ -148,11 +151,17 @@ export function registerDeepAgentWs(httpServer: Server): void {
 
         try {
           const title = activeMessage.length > 100 ? activeMessage.substring(0, 100) + "..." : activeMessage;
+          const turnMessages = JSON.stringify([
+            { id: `user-${Date.now()}`, role: "user", content: activeMessage, timestamp: new Date().toISOString() },
+            { id: `assistant-${Date.now() + 1}`, role: "assistant", content: (salvageResponseData?.summary as string) || "The investigation was interrupted.", blocks: (salvageResponseData?.blocks as unknown) || null, confidence: (salvageResponseData?.confidence as string) || "low", followUpQuestions: (salvageResponseData?.followUpQuestions as unknown) || ["Can you retry the analysis?"], partial: true, timestamp: new Date().toISOString() },
+          ]);
           await dbQuery(
-            `INSERT INTO deep_agent_threads (thread_id, user_id, title, created_at, updated_at)
-             VALUES ($1, $2, $3, NOW(), NOW())
-             ON CONFLICT (thread_id) DO UPDATE SET updated_at = NOW()`,
-            [activeResolvedThreadId, activeResolvedUserId, title]
+            `INSERT INTO deep_agent_threads (thread_id, user_id, title, messages, created_at, updated_at)
+             VALUES ($1, $2, $3, $4::jsonb, NOW(), NOW())
+             ON CONFLICT (thread_id) DO UPDATE SET
+               messages = COALESCE(deep_agent_threads.messages, '[]'::jsonb) || $4::jsonb,
+               updated_at = NOW()`,
+            [activeResolvedThreadId, activeResolvedUserId, title, turnMessages]
           );
         } catch (threadErr) {
           console.warn("[deep-agent-ws] Failed to persist thread record after salvage:", threadErr);
@@ -568,18 +577,34 @@ export function registerDeepAgentWs(httpServer: Server): void {
 
           console.log(`[deep-ws] RESPONSE_PATH: ${responsePath} content=${responseContentLength}chars`);
           ws.send(JSON.stringify({ type: "stream_end", threadId: resolvedThreadId }));
-        }
 
-        try {
-          const title = message.length > 100 ? message.substring(0, 100) + "..." : message;
-          await dbQuery(
-            `INSERT INTO deep_agent_threads (thread_id, user_id, title, created_at, updated_at)
-             VALUES ($1, $2, $3, NOW(), NOW())
-             ON CONFLICT (thread_id) DO UPDATE SET updated_at = NOW()`,
-            [resolvedThreadId, resolvedUserId, title]
-          );
-        } catch (threadErr) {
-          console.warn("[deep-agent-ws] Failed to persist thread record:", threadErr);
+          try {
+            const title = message.length > 100 ? message.substring(0, 100) + "..." : message;
+            if (responsePath !== "clarification") {
+              const finalData = (structuredResponse || tryParseStructuredFromContent(lastContent)) as Record<string, unknown> | null;
+              const turnMessages = JSON.stringify([
+                { id: `user-${Date.now()}`, role: "user", content: message, timestamp: new Date().toISOString() },
+                { id: `assistant-${Date.now() + 1}`, role: "assistant", content: (finalData?.summary as string) || lastContent || "Analysis complete.", blocks: (finalData?.blocks as unknown) || null, confidence: (finalData?.confidence as string) || null, followUpQuestions: (finalData?.followUpQuestions as unknown) || null, partial: false, timestamp: new Date().toISOString() },
+              ]);
+              await dbQuery(
+                `INSERT INTO deep_agent_threads (thread_id, user_id, title, messages, created_at, updated_at)
+                 VALUES ($1, $2, $3, $4::jsonb, NOW(), NOW())
+                 ON CONFLICT (thread_id) DO UPDATE SET
+                   messages = COALESCE(deep_agent_threads.messages, '[]'::jsonb) || $4::jsonb,
+                   updated_at = NOW()`,
+                [resolvedThreadId, resolvedUserId, title, turnMessages]
+              );
+            } else {
+              await dbQuery(
+                `INSERT INTO deep_agent_threads (thread_id, user_id, title, created_at, updated_at)
+                 VALUES ($1, $2, $3, NOW(), NOW())
+                 ON CONFLICT (thread_id) DO UPDATE SET updated_at = NOW()`,
+                [resolvedThreadId, resolvedUserId, title]
+              );
+            }
+          } catch (threadErr) {
+            console.warn("[deep-agent-ws] Failed to persist thread record:", threadErr);
+          }
         }
       } catch (err) {
         if (abortController.signal.aborted) {
@@ -1060,18 +1085,78 @@ export function registerDeepAgentRoutes(app: Express): void {
 
   app.get("/api/deep-agent/threads", async (req: Request, res: Response) => {
     const userId = resolveUserId(req);
+    const limit = Math.min(parseInt(req.query.limit as string) || 20, 50);
+    const cursor = req.query.cursor as string | undefined;
     try {
-      const result = await dbQuery<{id: number; thread_id: string; user_id: string; title: string; created_at: string; updated_at: string}>(
-        `SELECT id, thread_id, user_id, title, created_at, updated_at
-         FROM deep_agent_threads
-         WHERE user_id = $1
-         ORDER BY updated_at DESC`,
-        [userId]
-      );
-      res.json({ threads: result.rows });
+      const params: (string | number)[] = [userId, limit + 1];
+      let sql = `SELECT thread_id, title, created_at, updated_at,
+                        jsonb_array_length(COALESCE(messages, '[]'::jsonb)) as message_count
+                 FROM deep_agent_threads
+                 WHERE user_id = $1
+                   AND messages IS NOT NULL
+                   AND jsonb_array_length(messages) > 0`;
+      if (cursor) {
+        sql += ` AND updated_at < $3`;
+        params.push(cursor);
+      }
+      sql += ` ORDER BY updated_at DESC LIMIT $2`;
+      const result = await dbQuery<{thread_id: string; title: string; created_at: string; updated_at: string; message_count: number}>(sql, params);
+      const hasMore = result.rows.length > limit;
+      const threads = hasMore ? result.rows.slice(0, limit) : result.rows;
+      const nextCursor = hasMore ? threads[threads.length - 1].updated_at : null;
+      res.json({
+        threads: threads.map(r => ({ threadId: r.thread_id, title: r.title, createdAt: r.created_at, updatedAt: r.updated_at, messageCount: r.message_count })),
+        nextCursor,
+      });
     } catch (err) {
       console.error("[deep-agent] Thread list error:", err);
       res.status(500).json({ error: "Failed to list threads" });
+    }
+  });
+
+  app.get("/api/deep-agent/threads/:id/messages", async (req: Request, res: Response) => {
+    const threadId = req.params.id;
+    const userId = resolveUserId(req);
+    try {
+      const result = await dbQuery<{messages: unknown; title: string}>(
+        `SELECT messages, title FROM deep_agent_threads WHERE thread_id = $1 AND user_id = $2`,
+        [threadId, userId]
+      );
+      if (result.rows.length === 0) {
+        res.status(404).json({ error: "Thread not found or access denied" });
+        return;
+      }
+      const row = result.rows[0];
+      let messages = Array.isArray(row.messages) ? row.messages : [];
+      let truncated = false;
+      if (messages.length > 200) {
+        messages = messages.slice(-200);
+        truncated = true;
+      }
+      res.json({ threadId, title: row.title, messages, truncated });
+    } catch (err) {
+      console.error("[deep-agent] Thread messages fetch error:", err);
+      res.status(500).json({ error: "Failed to fetch thread messages" });
+    }
+  });
+
+  app.patch("/api/deep-agent/threads/:id", async (req: Request, res: Response) => {
+    const threadId = req.params.id;
+    const userId = resolveUserId(req);
+    const { title } = req.body;
+    if (!title || typeof title !== "string") {
+      res.status(400).json({ error: "title is required" });
+      return;
+    }
+    try {
+      await dbQuery(
+        `UPDATE deep_agent_threads SET title = $1, updated_at = NOW() WHERE thread_id = $2 AND user_id = $3`,
+        [title.substring(0, 200), threadId, userId]
+      );
+      res.json({ updated: true });
+    } catch (err) {
+      console.error("[deep-agent] Thread rename error:", err);
+      res.status(500).json({ error: "Failed to rename thread" });
     }
   });
 
@@ -1269,13 +1354,19 @@ export function registerDeepAgentRoutes(app: Express): void {
         res.status(404).json({ error: "No precomputed result available" });
         return;
       }
+      const newThreadId = uuidv4();
+      const title = result.question.substring(0, 100);
+      const response = result.response as Record<string, unknown> | null;
+      const turnMessages = JSON.stringify([
+        { id: `user-${Date.now()}`, role: "user", content: result.question, timestamp: new Date().toISOString() },
+        { id: `assistant-${Date.now() + 1}`, role: "assistant", content: (response?.summary as string) || "", blocks: response?.blocks || null, confidence: (response?.confidence as string) || null, followUpQuestions: response?.followUpQuestions || null, partial: false, timestamp: new Date().toISOString() },
+      ]);
       await dbQuery(
-        `INSERT INTO deep_agent_threads (thread_id, user_id, title, created_at, updated_at)
-         VALUES ($1, $2, $3, NOW(), NOW())
-         ON CONFLICT (thread_id) DO UPDATE SET user_id = $2, updated_at = NOW()`,
-        [result.threadId, userId, result.question.substring(0, 100)]
+        `INSERT INTO deep_agent_threads (thread_id, user_id, title, messages, created_at, updated_at)
+         VALUES ($1, $2, $3, $4::jsonb, NOW(), NOW())`,
+        [newThreadId, userId, title, turnMessages]
       );
-      res.json({ threadId: result.threadId, claimed: true });
+      res.json({ threadId: newThreadId, claimed: true });
     } catch (err) {
       console.error("[deep-agent] Claim precomputed error:", err);
       res.status(500).json({ error: "Failed to claim precomputed thread" });

@@ -1,4 +1,5 @@
 import { StateGraph } from "@langchain/langgraph";
+import pg from "pg";
 import { PostgresSaver } from "@langchain/langgraph-checkpoint-postgres";
 import { getConnectionString, onPoolRefresh, query as dbQuery } from "../db/connection";
 import { AgentState } from "./state";
@@ -27,8 +28,14 @@ function buildGraph() {
 }
 
 export function resetCheckpointer(): void {
+  const old = checkpointer;
   checkpointer = null;
   compiled = null;
+  if (old) {
+    setTimeout(() => {
+      Promise.resolve((old as any).end?.()).catch(() => {});
+    }, 30_000);
+  }
 }
 
 async function getCheckpointer(): Promise<PostgresSaver> {
@@ -38,12 +45,25 @@ async function getCheckpointer(): Promise<PostgresSaver> {
       callbackRegistered = true;
     }
     const connString = getConnectionString();
-    checkpointer = PostgresSaver.fromConnString(connString);
+    const pool = new pg.Pool({
+      connectionString: connString,
+      max: 5,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 5000,
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 10000,
+    });
+    pool.on('error', (err) => {
+      console.error('[copilot-checkpointer] Idle client error:', err.message);
+    });
+
+    checkpointer = new PostgresSaver(pool);
+
     let tableCount = 0;
     try {
       const { rows } = await dbQuery<{ cnt: number }>(
-        `SELECT count(*)::int as cnt FROM information_schema.tables 
-         WHERE table_schema = 'public' 
+        `SELECT count(*)::int as cnt FROM information_schema.tables
+         WHERE table_schema = 'public'
          AND table_name IN ('checkpoints', 'checkpoint_blobs', 'checkpoint_writes')`
       );
       tableCount = rows[0].cnt;

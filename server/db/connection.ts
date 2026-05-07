@@ -67,7 +67,7 @@ async function fetchOAuthTokenWithRetry(maxRetries = 3): Promise<string> {
 }
 
 function createDatabricksPool(token: string): pg.Pool {
-  return new Pool({
+  const pool = new Pool({
     host: process.env.PGHOST,
     port: parseInt(process.env.PGPORT || "5432", 10),
     database: process.env.PGDATABASE,
@@ -77,17 +77,29 @@ function createDatabricksPool(token: string): pg.Pool {
     max: 20,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 5000,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10000,
   });
+  pool.on('error', (err) => {
+    console.error('[db] Idle client error (connection terminated by server):', err.message);
+  });
+  return pool;
 }
 
 function createStandardPool(): pg.Pool {
-  return new Pool({
+  const pool = new Pool({
     connectionString: getConfig().databaseUrl,
     ssl: getConfig().isProduction ? { rejectUnauthorized: false } : undefined,
     max: 20,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 2000,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10000,
   });
+  pool.on('error', (err) => {
+    console.error('[db] Idle client error:', err.message);
+  });
+  return pool;
 }
 
 function isAuthError(err: unknown): boolean {
