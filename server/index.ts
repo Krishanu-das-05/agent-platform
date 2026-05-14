@@ -29,6 +29,7 @@ process.on('unhandledRejection', (reason) => {
 
 import { closeConnection, initPool } from "./db/connection";
 import { initializeDeepAgent } from "./deep-agent/index";
+import { ensureSchemaV2 } from "./db/schema-v2-setup";
 
 const app = express();
 const httpServer = createServer(app);
@@ -155,6 +156,8 @@ app.use((req, res, next) => {
     } else {
       console.log("[db] All 4 app tables exist — skipping schema setup");
     }
+
+    await ensureSchemaV2();
   } catch (err) {
     console.error(`\nFATAL: Database initialization failed:`, err instanceof Error ? err.message : err);
     console.error(`  → Check your database configuration and credentials.\n`);
@@ -201,8 +204,11 @@ app.use((req, res, next) => {
     },
   );
 
+  const { stopNerveSystem } = await import("./agent-runtime/index");
+
   const shutdown = async (signal: string) => {
     log(`${signal} received — shutting down gracefully`);
+    stopNerveSystem();
     httpServer.close(async () => {
       await closeConnection();
       log("Server closed");

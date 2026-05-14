@@ -1,7 +1,7 @@
 import type { Express, Request, Response } from "express";
 import type { Server } from "http";
 import { storage } from "../postgres-storage";
-import { resolveIdentity, detectAuthProvider } from "../auth/identity";
+import { resolveIdentity, detectAuthProvider, resolveUserId } from "../auth/identity";
 import { registerKpiRoutes } from "./kpi";
 import { registerDowntimeRoutes } from "./downtime";
 import { registerStationRoutes } from "./stations";
@@ -11,6 +11,24 @@ import { registerCaseFileRoutes } from "./case-file";
 import { registerCopilotRoutes } from "../agent/copilot-routes";
 import { registerCopilotWs } from "../agent/copilot-ws";
 import { registerDeepAgentWs, registerDeepAgentRoutes } from "../deep-agent/routes";
+import { getFeatureFlags, setFeatureFlag } from "../config/feature-flags";
+import {
+  getUserPersona,
+  setUserPersona,
+  getPersonaConfig,
+  VALID_PERSONAS,
+  PERSONA_CONFIGS,
+  type PersonaType,
+} from "../auth/personas";
+import { initAgentRuntime, getNerveStatus, getInsights, getSkills, promoteInsightToSkill } from "../agent-runtime/index";
+import {
+  getPendingApprovals,
+  resolveApproval,
+  getTaskAuditTrail,
+  getDailyAuditSummary,
+} from "../governance/index";
+import { registerWorkflowRoutes } from "./workflows";
+import { registerMissionControlRoutes } from "./mission-control";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -18,6 +36,7 @@ export async function registerRoutes(
 ): Promise<Server> {
   await storage.loadData();
 
+  // --- Auth ---
   app.get("/api/auth/me", (req: Request, res: Response) => {
     const identity = resolveIdentity(req);
     const provider = detectAuthProvider();
@@ -28,6 +47,196 @@ export async function registerRoutes(
     });
   });
 
+  // --- Feature Flags ---
+  app.get("/api/config/flags", async (_req: Request, res: Response) => {
+    try {
+      const flags = await getFeatureFlags();
+      res.json(flags);
+    } catch (err) {
+      res.status(500).json({ error: "Failed to load feature flags" });
+    }
+  });
+
+  app.post("/api/config/flags", async (req: Request, res: Response) => {
+    try {
+      const { key, value } = req.body;
+      if (!key || typeof value !== "boolean") {
+        return res.status(400).json({ error: "key (string) and value (boolean) required" });
+      }
+      await setFeatureFlag(key, value);
+      res.json({ success: true });
+    } catch (err) {
+      res.status(500).json({ error: "Failed to set feature flag" });
+    }
+  });
+
+  // --- Personas ---
+  app.get("/api/persona", async (req: Request, res: Response) => {
+    try {
+      const userId = resolveUserId(req);
+      const persona = await getUserPersona(userId);
+      const config = getPersonaConfig(persona);
+      res.json({ persona, config });
+    } catch (err) {
+      res.status(500).json({ error: "Failed to get persona" });
+    }
+  });
+
+  app.post("/api/persona", async (req: Request, res: Response) => {
+    try {
+      const userId = resolveUserId(req);
+      const { persona } = req.body;
+      if (!persona || !VALID_PERSONAS.includes(persona)) {
+        return res.status(400).json({
+          error: `Invalid persona. Valid: ${VALID_PERSONAS.join(", ")}`,
+        });
+      }
+      await setUserPersona(userId, persona as PersonaType);
+      const config = getPersonaConfig(persona as PersonaType);
+      res.json({ persona, config });
+    } catch (err) {
+      res.status(500).json({ error: "Failed to set persona" });
+    }
+  });
+
+  app.get("/api/persona/all", (_req: Request, res: Response) => {
+    res.json(PERSONA_CONFIGS);
+  });
+
+  // --- Governance / Inbox ---
+  app.get("/api/inbox", async (req: Request, res: Response) => {
+    try {
+      const userId = resolveUserId(req);
+      const approvals = await getPendingApprovals(userId === "anonymous" ? undefined : userId);
+      res.json(approvals);
+    } catch (err) {
+      res.status(500).json({ error: "Failed to fetch inbox" });
+    }
+  });
+
+  app.post("/api/inbox/:id/approve", async (req: Request, res: Response) => {
+    try {
+      const userId = resolveUserId(req);
+      await resolveApproval(req.params.id, { decision: "approve", userId, reason: req.body.reason });
+      res.json({ success: true });
+    } catch (err) {
+      res.status(500).json({ error: "Failed to approve" });
+    }
+  });
+
+  app.post("/api/inbox/:id/reject", async (req: Request, res: Response) => {
+    try {
+      const userId = resolveUserId(req);
+      await resolveApproval(req.params.id, { decision: "reject", userId, reason: req.body.reason });
+      res.json({ success: true });
+    } catch (err) {
+      res.status(500).json({ error: "Failed to reject" });
+    }
+  });
+
+  app.get("/api/governance/audit/:taskId", async (req: Request, res: Response) => {
+    try {
+      const trail = await getTaskAuditTrail(req.params.taskId);
+      res.json(trail);
+    } catch (err) {
+      res.status(500).json({ error: "Failed to fetch audit trail" });
+    }
+  });
+
+  app.get("/api/governance/report", async (req: Request, res: Response) => {
+    try {
+      const date = (req.query.date as string) || new Date().toISOString().split("T")[0];
+      const summary = await getDailyAuditSummary(date);
+      res.json(summary);
+    } catch (err) {
+      res.status(500).json({ error: "Failed to generate report" });
+    }
+  });
+
+  // --- Nerve System Status ---
+  app.get("/api/nerve/status", async (_req: Request, res: Response) => {
+    try {
+      const status = await getNerveStatus();
+      res.json(status);
+    } catch (err) {
+      res.status(500).json({ error: "Failed to get nerve status" });
+    }
+  });
+
+  // --- Memory System (Insight Vault + Skills) ---
+  app.get("/api/memory/insights", async (_req: Request, res: Response) => {
+    try {
+      const insights = await getInsights();
+      res.json(insights);
+    } catch (err) {
+      res.status(500).json({ error: "Failed to fetch insights" });
+    }
+  });
+
+  app.get("/api/memory/skills", async (_req: Request, res: Response) => {
+    try {
+      const skills = await getSkills();
+      res.json(skills);
+    } catch (err) {
+      res.status(500).json({ error: "Failed to fetch skills" });
+    }
+  });
+
+  app.post("/api/memory/skills/promote/:insightId", async (req: Request, res: Response) => {
+    try {
+      const skillId = await promoteInsightToSkill(req.params.insightId);
+      if (!skillId) {
+        return res.status(404).json({ error: "Insight not found or promotion failed" });
+      }
+      res.json({ success: true, skillId });
+    } catch (err) {
+      res.status(500).json({ error: "Failed to promote insight" });
+    }
+  });
+
+  // --- Board Query (read-only SQL for widgets) ---
+  app.post("/api/board/query", async (req: Request, res: Response) => {
+    try {
+      const { sql } = req.body;
+      if (!sql || typeof sql !== "string") {
+        return res.status(400).json({ error: "sql (string) is required" });
+      }
+      const trimmed = sql.trim();
+      if (!/^\s*(SELECT|WITH)\b/i.test(trimmed)) {
+        return res.status(400).json({ error: "Only SELECT queries are allowed" });
+      }
+      const FORBIDDEN = [
+        /\b(CREATE|ALTER|DROP|TRUNCATE|RENAME)\b/i,
+        /\b(INSERT|UPDATE|DELETE|MERGE|UPSERT)\b/i,
+        /\b(GRANT|REVOKE|VACUUM|ANALYZE|REINDEX)\b/i,
+        /\b(BEGIN|COMMIT|ROLLBACK|SAVEPOINT)\b/i,
+        /\b(pg_sleep|pg_terminate|pg_cancel)\b/i,
+      ];
+      for (const pattern of FORBIDDEN) {
+        if (pattern.test(trimmed)) {
+          return res.status(400).json({ error: "Forbidden SQL pattern detected" });
+        }
+      }
+      const { getAgentClient } = await import("../db/connection");
+      const client = await getAgentClient();
+      try {
+        await client.query("SET statement_timeout = '15s'");
+        const result = await client.query(trimmed);
+        const rows = (result.rows || []).slice(0, 500);
+        res.json({
+          rows,
+          columns: result.fields?.map((f: { name: string }) => f.name) || [],
+          rowCount: rows.length,
+        });
+      } finally {
+        client.release();
+      }
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Query failed" });
+    }
+  });
+
+  // --- Existing routes ---
   registerCopilotWs(httpServer);
   registerCopilotRoutes(app);
   registerDeepAgentWs(httpServer);
@@ -38,6 +247,11 @@ export async function registerRoutes(
   registerScrewRoutes(app);
   registerCompareRoutes(app);
   registerCaseFileRoutes(app);
+  registerWorkflowRoutes(app);
+  registerMissionControlRoutes(app);
+
+  // --- New Agent Runtime (feature-flagged) ---
+  await initAgentRuntime(httpServer);
 
   return httpServer;
 }

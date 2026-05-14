@@ -87,12 +87,14 @@ function createDatabricksPool(token: string): pg.Pool {
 }
 
 function createStandardPool(): pg.Pool {
+  const connStr = getConfig().databaseUrl;
+  const needsSsl = connStr.includes("sslmode=require") || connStr.includes(".azure.com") || getConfig().isProduction;
   const pool = new Pool({
-    connectionString: getConfig().databaseUrl,
-    ssl: getConfig().isProduction ? { rejectUnauthorized: false } : undefined,
+    connectionString: connStr,
+    ssl: needsSsl ? { rejectUnauthorized: false } : undefined,
     max: 20,
     idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 2000,
+    connectionTimeoutMillis: 10000,
     keepAlive: true,
     keepAliveInitialDelayMillis: 10000,
   });
