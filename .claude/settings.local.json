@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm install *)",
+      "Bash(npx tsc *)",
+      "Bash(NODE_OPTIONS=\"--max-old-space-size=4096\" npx tsc --noEmit --skipLibCheck)",
+      "Bash(npm run *)",
+      "Bash(node *)",
+      "Bash(npx kill-port *)",
+      "Bash(taskkill //F //FI \"WINDOWTITLE eq npm*\")",
+      "Bash(curl -s http://localhost:5000/api/config/flags)",
+      "Bash(curl -s http://localhost:5000/api/persona)",
+      "Bash(curl -s http://localhost:5000/api/persona/all)",
+      "Bash(curl -s http://localhost:5000/api/inbox)",
+      "Bash(curl -s \"http://localhost:5000/api/governance/report?date=2026-05-14\")",
+      "Bash(curl -s \"http://127.0.0.1:5000/api/governance/report?date=2026-05-14\")"
+    ]
+  }
+}
