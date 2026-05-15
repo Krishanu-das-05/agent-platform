@@ -1,15 +1,87 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus, Loader2, Workflow } from "lucide-react";
+import { Plus, Loader2, Workflow, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { WorkflowCard, type WorkflowData } from "@/components/workflows/workflow-card";
 import { WorkflowForm, type WorkflowDefinition } from "@/components/workflows/workflow-form";
 import { WorkflowRunsList, type WorkflowRun } from "@/components/workflows/workflow-runs-list";
 
+interface CompileResult {
+  definition: {
+    name: string;
+    description: string;
+    trigger_type: 'threshold' | 'schedule' | 'manual';
+    trigger_config: Record<string, unknown>;
+    goal_template: string;
+    notify_personas: string[];
+    is_active: boolean;
+  };
+  warnings: string[];
+  confidence: number;
+}
+
+function compiledToFormInitial(compiled: CompileResult["definition"]): {
+  name: string;
+  description: string;
+  icon: string;
+  definition: WorkflowDefinition;
+} {
+  const triggerTypeMap: Record<string, "metric_threshold" | "schedule" | "manual"> = {
+    threshold: "metric_threshold",
+    schedule: "schedule",
+    manual: "manual",
+  };
+
+  const operatorMap: Record<string, "lt" | "gt" | "eq"> = {
+    "<": "lt",
+    "<=": "lt",
+    ">": "gt",
+    ">=": "gt",
+    "==": "eq",
+    "!=": "eq",
+  };
+
+  return {
+    name: compiled.name,
+    description: compiled.description,
+    icon: "bot",
+    definition: {
+      trigger: {
+        type: triggerTypeMap[compiled.trigger_type] || "manual",
+        ...(compiled.trigger_type === "threshold" && {
+          metric: (compiled.trigger_config.metric_name as string) || "oee",
+          operator: operatorMap[compiled.trigger_config.operator as string] || "lt",
+          threshold: compiled.trigger_config.threshold_value as number,
+        }),
+        ...(compiled.trigger_type === "schedule" && {
+          schedule: compiled.trigger_config.cron_expression as string,
+        }),
+      },
+      action: {
+        type: "run_investigation" as const,
+        objective: compiled.goal_template,
+        agentId: "orchestrator",
+        notifyPersonas: compiled.notify_personas,
+      },
+    },
+  };
+}
+
 export function WorkflowsView() {
   const queryClient = useQueryClient();
   const [showForm, setShowForm] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [compileText, setCompileText] = useState("");
+  const [compileResult, setCompileResult] = useState<CompileResult | null>(null);
+  const [compileError, setCompileError] = useState<string | null>(null);
+  const [compileWarnings, setCompileWarnings] = useState<string[]>([]);
+  const [compileConfidence, setCompileConfidence] = useState<number | null>(null);
+  const [formInitial, setFormInitial] = useState<{
+    name: string;
+    description: string;
+    icon: string;
+    definition: WorkflowDefinition;
+  } | undefined>(undefined);
 
   const { data: workflows = [], isLoading } = useQuery<WorkflowData[]>({
     queryKey: ["/api/workflows"],
@@ -79,6 +151,36 @@ export function WorkflowsView() {
     },
   });
 
+  const compileMutation = useMutation({
+    mutationFn: async (text: string) => {
+      const res = await fetch("/api/workflows/compile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ naturalLanguage: text }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: "Compilation failed" }));
+        throw new Error(err.error || "Compilation failed");
+      }
+      return res.json() as Promise<CompileResult>;
+    },
+    onSuccess: (result) => {
+      setCompileError(null);
+      setCompileWarnings(result.warnings);
+      setCompileConfidence(result.confidence);
+      setCompileResult(result);
+      const initial = compiledToFormInitial(result.definition);
+      setFormInitial(initial);
+      setShowForm(true);
+    },
+    onError: (err: Error) => {
+      setCompileError(err.message);
+      setCompileWarnings([]);
+      setCompileConfidence(null);
+      setCompileResult(null);
+    },
+  });
+
   return (
     <div className="h-full flex">
       {/* Left panel: workflow list */}
@@ -100,9 +202,69 @@ export function WorkflowsView() {
           {showForm && (
             <div className="max-w-lg mx-auto mb-6 p-4 rounded-lg border border-border bg-card">
               <h3 className="text-sm font-medium mb-3">New Workflow</h3>
+
+              <div className="mb-4 space-y-2">
+                <label className="text-xs font-medium text-foreground">Describe your workflow</label>
+                <textarea
+                  value={compileText}
+                  onChange={(e) => setCompileText(e.target.value)}
+                  placeholder="e.g. Every Monday morning, check if NIO rate was higher than last week and alert the quality team if it was"
+                  rows={2}
+                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm resize-none focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="gap-1.5"
+                    disabled={compileText.length < 10 || compileMutation.isPending}
+                    onClick={() => compileMutation.mutate(compileText)}
+                  >
+                    {compileMutation.isPending ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3 w-3" />
+                    )}
+                    Compile
+                  </Button>
+                  {compileConfidence !== null && (
+                    <span className="text-[10px] text-muted-foreground">
+                      Confidence: {Math.round(compileConfidence * 100)}%
+                    </span>
+                  )}
+                </div>
+                {compileError && (
+                  <p className="text-xs text-destructive">{compileError}</p>
+                )}
+                {compileWarnings.length > 0 && (
+                  <div className="space-y-0.5">
+                    {compileWarnings.map((w, i) => (
+                      <p key={i} className="text-xs text-amber-500">{w}</p>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <WorkflowForm
-                onSubmit={(data) => createMutation.mutate(data)}
-                onCancel={() => setShowForm(false)}
+                onSubmit={(data) => {
+                  createMutation.mutate(data);
+                  setFormInitial(undefined);
+                  setCompileText("");
+                  setCompileConfidence(null);
+                  setCompileWarnings([]);
+                  setCompileResult(null);
+                }}
+                onCancel={() => {
+                  setShowForm(false);
+                  setFormInitial(undefined);
+                  setCompileText("");
+                  setCompileConfidence(null);
+                  setCompileWarnings([]);
+                  setCompileError(null);
+                  setCompileResult(null);
+                }}
+                initial={formInitial}
               />
             </div>
           )}

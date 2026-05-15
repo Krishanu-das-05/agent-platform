@@ -4,6 +4,8 @@ import { query } from "../db/connection";
 import { resolveUserId } from "../auth/identity";
 import { runTask } from "../agent-runtime/index";
 import type { AgentSpecialization } from "../agent-runtime/types";
+import { getFeatureFlags } from "../config/feature-flags";
+import { getWorkflowCompiler } from "./workflow-init";
 
 export interface WorkflowDefinition {
   trigger: {
@@ -49,7 +51,53 @@ interface WorkflowRunRow {
   error: string | null;
 }
 
+// Rate limiter: 5 compile requests per minute per IP
+const compileRequests = new Map<string, number[]>();
+
+function isRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const windowMs = 60_000;
+  const max = 5;
+
+  let timestamps = compileRequests.get(ip) || [];
+  timestamps = timestamps.filter(t => now - t < windowMs);
+  compileRequests.set(ip, timestamps);
+
+  if (timestamps.length >= max) return true;
+  timestamps.push(now);
+  return false;
+}
+
 export function registerWorkflowRoutes(app: Express): void {
+  // --- Workflow Compile (natural language → definition) ---
+  app.post("/api/workflows/compile", async (req: Request, res: Response) => {
+    try {
+      const flags = await getFeatureFlags();
+      if (!flags.workflowBuilderEnabled) {
+        return res.status(403).json({ error: "Workflow builder is not enabled" });
+      }
+
+      const ip = req.ip || req.socket.remoteAddress || "unknown";
+      if (isRateLimited(ip)) {
+        return res.status(429).json({ error: "Rate limit exceeded. Max 5 compile requests per minute." });
+      }
+
+      const { naturalLanguage, authorPersona } = req.body;
+      if (!naturalLanguage || typeof naturalLanguage !== "string") {
+        return res.status(400).json({ error: "naturalLanguage (string) is required" });
+      }
+      if (naturalLanguage.length < 10 || naturalLanguage.length > 2000) {
+        return res.status(400).json({ error: "naturalLanguage must be between 10 and 2000 characters" });
+      }
+
+      const compiler = getWorkflowCompiler();
+      const result = await compiler.compile({ naturalLanguage, authorPersona });
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Compilation failed" });
+    }
+  });
+
   app.get("/api/workflows", async (req: Request, res: Response) => {
     try {
       const result = await query<WorkflowRow>(
