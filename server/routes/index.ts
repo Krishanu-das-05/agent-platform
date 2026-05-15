@@ -1,5 +1,6 @@
 import type { Express, Request, Response } from "express";
 import type { Server } from "http";
+import { query } from "../db/connection";
 import { storage } from "../postgres-storage";
 import { resolveIdentity, detectAuthProvider, resolveUserId } from "../auth/identity";
 import { registerKpiRoutes } from "./kpi";
