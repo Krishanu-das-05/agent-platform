@@ -1,8 +1,15 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type { WidgetDataSource } from "@shared/board-types";
 import type { DeepResponseBlock } from "@shared/schema";
+
+interface ConnectorInfo {
+  id: string;
+  type: string;
+  name: string;
+  description: string;
+}
 
 interface AddWidgetDialogProps {
   onAdd: (config: { title: string; dataSource: WidgetDataSource; type: DeepResponseBlock["type"] }) => void;
@@ -15,10 +22,24 @@ export function AddWidgetDialog({ onAdd, onCancel }: AddWidgetDialogProps) {
   const [sourceType, setSourceType] = useState<SourceType>("query");
   const [title, setTitle] = useState("");
   const [sql, setSql] = useState("");
+  const [connectorId, setConnectorId] = useState("");
+  const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
   const [refreshMs, setRefreshMs] = useState("60000");
   const [objective, setObjective] = useState("");
   const [eventFilter, setEventFilter] = useState("");
   const [widgetType, setWidgetType] = useState<DeepResponseBlock["type"]>("data_table");
+
+  useEffect(() => {
+    fetch("/api/connectors")
+      .then(res => res.ok ? res.json() : [])
+      .then((data: ConnectorInfo[]) => {
+        setConnectors(data);
+        if (data.length > 0 && !connectorId) {
+          setConnectorId(data[0].id);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -28,7 +49,7 @@ export function AddWidgetDialog({ onAdd, onCancel }: AddWidgetDialogProps) {
     switch (sourceType) {
       case "query":
         if (!sql.trim()) return;
-        dataSource = { type: "query", sql: sql.trim(), refreshMs: parseInt(refreshMs) || 60000 };
+        dataSource = { type: "query", sql: sql.trim(), connectorId: connectorId || undefined, refreshMs: parseInt(refreshMs) || 60000 };
         break;
       case "agent":
         if (!objective.trim()) return;
@@ -83,6 +104,20 @@ export function AddWidgetDialog({ onAdd, onCancel }: AddWidgetDialogProps) {
 
           {sourceType === "query" && (
             <>
+              {connectors.length > 0 && (
+                <div className="space-y-1">
+                  <label className="text-[10px] text-muted-foreground">Data Source</label>
+                  <select
+                    value={connectorId}
+                    onChange={(e) => setConnectorId(e.target.value)}
+                    className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs"
+                  >
+                    {connectors.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name} ({c.type})</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="space-y-1">
                 <label className="text-[10px] text-muted-foreground">SQL (read-only SELECT)</label>
                 <textarea

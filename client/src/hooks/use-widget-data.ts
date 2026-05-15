@@ -18,11 +18,13 @@ export function useWidgetData(widget: Widget): WidgetDataState {
   });
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const fetchQueryData = useCallback(async (sql: string): Promise<DeepResponseBlock | null> => {
+  const fetchQueryData = useCallback(async (sql: string, connectorId?: string): Promise<DeepResponseBlock | null> => {
+    const body: Record<string, unknown> = { sql };
+    if (connectorId) body.connectorId = connectorId;
     const res = await fetch("/api/board/query", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sql }),
+      body: JSON.stringify(body),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ error: "Query failed" }));
@@ -48,7 +50,7 @@ export function useWidgetData(widget: Widget): WidgetDataState {
     if (ds.type === "query") {
       setState((s) => ({ ...s, isLoading: true, error: null }));
       try {
-        const data = await fetchQueryData(ds.sql);
+        const data = await fetchQueryData(ds.sql, ds.connectorId);
         setState({ data, isLoading: false, error: null, lastUpdated: new Date() });
       } catch (err) {
         setState((s) => ({ ...s, isLoading: false, error: err instanceof Error ? err.message : "Failed" }));

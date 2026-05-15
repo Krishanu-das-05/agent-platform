@@ -9,11 +9,11 @@ export interface FeatureFlagSet {
 }
 
 const DEFAULTS: FeatureFlagSet = {
-  useNewRuntime: false,
-  nerveSystemEnabled: false,
-  missionControlEnabled: false,
-  workflowBuilderEnabled: false,
-  insightVaultEnabled: false,
+  useNewRuntime: true,
+  nerveSystemEnabled: true,
+  missionControlEnabled: true,
+  workflowBuilderEnabled: true,
+  insightVaultEnabled: true,
 };
 
 const FLAG_KEY_MAP: Record<keyof FeatureFlagSet, string> = {
@@ -49,14 +49,14 @@ export async function getFeatureFlags(): Promise<FeatureFlagSet> {
     const dbMap = new Map(result.rows.map((r) => [r.key, r.value]));
 
     for (const [prop, envKey] of Object.entries(FLAG_KEY_MAP)) {
-      const envVal = envOverride(envKey);
-      if (envVal !== null) {
-        (flags as Record<string, boolean>)[prop] = envVal;
-        continue;
-      }
       const dbVal = dbMap.get(envKey);
       if (dbVal !== undefined) {
         (flags as Record<string, boolean>)[prop] = dbVal === "true" || dbVal === "1";
+        continue;
+      }
+      const envVal = envOverride(envKey);
+      if (envVal !== null) {
+        (flags as Record<string, boolean>)[prop] = envVal;
       }
     }
   } catch {

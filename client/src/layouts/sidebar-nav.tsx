@@ -7,6 +7,7 @@ import {
   Inbox,
   Workflow,
   Activity,
+  Brain,
   ChevronLeft,
   ChevronRight,
   Plus,
@@ -49,6 +50,7 @@ export function SidebarNav({
     { id: "board", label: "Boards", icon: LayoutDashboard },
     { id: "inbox", label: "Inbox", icon: Inbox, badge: inboxCount },
     { id: "workflows", label: "Workflows", icon: Workflow },
+    { id: "skills", label: "Skills", icon: Brain },
     { id: "mission-control", label: "Mission Control", icon: Activity, badge: activeTaskCount || undefined, badgeColor: "amber" },
   ];
 

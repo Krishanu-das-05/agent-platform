@@ -328,14 +328,64 @@ export async function initAgentRuntime(server: Server): Promise<void> {
   recoverStaleTasks();
   await initMemorySystem();
   await initNerveSystem();
-  console.log("[agent-runtime] Initialized");
+  printStartupStatus();
 }
 
 function registerDomainConnectors(): void {
   for (const connector of factoryMindConfig.connectors) {
     connectorRegistry.register(connector);
   }
-  console.log(`[agent-runtime] Registered ${factoryMindConfig.connectors.length} connector(s)`);
+}
+
+function printStartupStatus(): void {
+  const lines: string[] = [];
+
+  let runtimeStatus = '✓ Agent runtime active';
+  try {
+    const toolCount = getToolRegistry().getCount();
+    runtimeStatus = `✓ Agent runtime active (${toolCount} tools)`;
+  } catch { runtimeStatus = '✗ Agent runtime failed'; }
+
+  let connectorStatus = '○ No connectors';
+  try {
+    const count = connectorRegistry.list().length;
+    connectorStatus = count > 0
+      ? `✓ ${count} connector${count > 1 ? 's' : ''} registered`
+      : '○ No connectors';
+  } catch { connectorStatus = '✗ Connector error'; }
+
+  let memoryStatus = '○ Memory system disabled';
+  try {
+    if (skillRegistry) {
+      memoryStatus = '✓ Memory system active';
+    }
+  } catch { memoryStatus = '✗ Memory error'; }
+
+  let nerveStatus = '○ Nerve system disabled';
+  try {
+    if (nerveEngine) {
+      nerveStatus = '✓ Engine started';
+    }
+  } catch { nerveStatus = '✗ Nerve error'; }
+
+  let vaultStatus = '○ Insight vault disabled';
+  try {
+    if (insightVault) {
+      vaultStatus = '✓ Insight vault active';
+    }
+  } catch { vaultStatus = '✗ Vault error'; }
+
+  lines.push('╔═══════════════════════════════════════╗');
+  lines.push('║     FactoryMind Platform Ready        ║');
+  lines.push('╠═══════════════════════════════════════╣');
+  lines.push(`║  Runtime:    ${runtimeStatus.padEnd(24)}║`);
+  lines.push(`║  Connectors: ${connectorStatus.padEnd(24)}║`);
+  lines.push(`║  Memory:     ${memoryStatus.padEnd(24)}║`);
+  lines.push(`║  Nerve:      ${nerveStatus.padEnd(24)}║`);
+  lines.push(`║  Vault:      ${vaultStatus.padEnd(24)}║`);
+  lines.push('╚═══════════════════════════════════════╝');
+
+  console.log('\n' + lines.join('\n') + '\n');
 }
 
 // ---------------------------------------------------------------------------

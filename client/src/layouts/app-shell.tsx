@@ -4,6 +4,7 @@ import { ChatView } from "@/views/chat-view";
 import { BoardView } from "@/views/board-view";
 import { InboxView } from "@/views/inbox-view";
 import { WorkflowsView } from "@/views/workflows-view";
+import { SkillsView } from "@/views/skills-view";
 import { MissionControlView } from "@/views/mission-control-view";
 import type { ViewMode, Board } from "@shared/board-types";
 import type { DeepResponseBlock } from "@shared/schema";
@@ -120,6 +121,7 @@ export function AppShell() {
         )}
         {currentView === "inbox" && <InboxView />}
         {currentView === "workflows" && <WorkflowsView />}
+        {currentView === "skills" && <SkillsView />}
         {currentView === "mission-control" && <MissionControlView />}
       </main>
     </div>
