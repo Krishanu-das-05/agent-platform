@@ -111,10 +111,11 @@ export function createModel(
           baseURL: `${deepEndpoint}/openai/v1/`,
           apiKey: deepApiKey,
         },
+        useResponsesApi: false,
         maxRetries: 3,
         maxConcurrency: MODEL_MAX_CONCURRENCY,
         ...(isReasoningModel(modelName)
-          ? { reasoning: { effort, summary: "auto" } }
+          ? { reasoning: { effort } }
           : { temperature: 0 }),
       });
       console.log(`[deep-agent] Azure v1 model created: endpoint=${deepEndpoint}, model=${modelName}, role=${role}, isReasoning=${isReasoningModel(modelName)}`);
@@ -145,10 +146,11 @@ export function createModel(
       azureOpenAIApiVersion: apiVersion,
       azureOpenAIApiDeploymentName: deployment,
       model: deployment,
+      useResponsesApi: false,
       maxRetries: 3,
       maxConcurrency: MODEL_MAX_CONCURRENCY,
       ...(isReasoningModel(deployment)
-        ? { reasoning: { effort, summary: "auto" } }
+        ? { reasoning: { effort } }
         : { temperature: 0 }),
     });
     console.log(`[deep-agent] Azure deployment model created: endpoint=${endpoint}, deployment=${deployment}, apiVersion=${apiVersion}, hasKey=${!!apiKey}, keyPrefix=${apiKey.substring(0,4)}`);
@@ -161,10 +163,11 @@ export function createModel(
       apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY || process.env.OPENAI_API_KEY || "",
       baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL || undefined,
     },
+    useResponsesApi: false,
     maxRetries: 3,
     maxConcurrency: MODEL_MAX_CONCURRENCY,
     ...(isReasoningModel(modelName)
-      ? { reasoning: { effort, summary: "auto" } }
+      ? { reasoning: { effort } }
       : { temperature: 0 }),
   });
   return wrapModelNonStrict(model);
@@ -190,10 +193,11 @@ export function getFallbackModels(
             baseURL: `${deepEndpoint}/openai/v1/`,
             apiKey: deepApiKey,
           },
+          useResponsesApi: false,
           maxRetries: 3,
           maxConcurrency: MODEL_MAX_CONCURRENCY,
           ...(isReasoningModel(fallbackModel)
-            ? { reasoning: { effort, summary: "auto" } }
+            ? { reasoning: { effort } }
             : { temperature: 0 }),
         }));
       }
@@ -210,10 +214,11 @@ export function getFallbackModels(
         azureOpenAIApiVersion: process.env.AZURE_OPENAI_API_VERSION || "2024-12-01-preview",
         azureOpenAIApiDeploymentName: fallbackModel,
         model: fallbackModel,
+        useResponsesApi: false,
         maxRetries: 3,
         maxConcurrency: MODEL_MAX_CONCURRENCY,
         ...(isReasoningModel(fallbackModel)
-          ? { reasoning: { effort, summary: "auto" } }
+          ? { reasoning: { effort } }
           : { temperature: 0 }),
       }));
     }
@@ -224,10 +229,11 @@ export function getFallbackModels(
         apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY || process.env.OPENAI_API_KEY || "",
         baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL || undefined,
       },
+      useResponsesApi: false,
       maxRetries: 3,
       maxConcurrency: MODEL_MAX_CONCURRENCY,
       ...(isReasoningModel(fallbackModel)
-        ? { reasoning: { effort, summary: "auto" } }
+        ? { reasoning: { effort } }
         : { temperature: 0 }),
     }));
   });

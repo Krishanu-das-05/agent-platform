@@ -76,7 +76,7 @@ export function getConfig(): AppConfig {
     get isProduction() { return this.nodeEnv === "production"; },
     get isDevelopment() { return this.nodeEnv === "development"; },
     get isDatabricks() { return hasPgHost; },
-    agentDataSchema: optionalEnv("AGENT_DATA_SCHEMA", "factorymind_hall46"),
+    agentDataSchema: optionalEnv("AGENT_DATA_SCHEMA", "public"),
   };
 
   return _config;

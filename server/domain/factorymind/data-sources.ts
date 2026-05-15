@@ -45,7 +45,7 @@ export const PRIMARY_CONNECTOR: ConnectorDefinition = {
   config: {
     type: 'postgres',
     queryFn,
-    schema: process.env.PG_SCHEMA ?? 'factorymind_hall46',
+    schema: process.env.AGENT_DATA_SCHEMA ?? 'public',
     allowedTables: [
       'kpi_shift_indicators',
       'downtime_events',

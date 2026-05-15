@@ -94,7 +94,7 @@ async function handleStartTask(
   msg: Extract<ClientMessage, { type: "start_task" }> & { history?: Array<{ role: string; content: string }> },
   userId: string
 ): Promise<string | null> {
-  const { threadId, objective, taskType, userContext, modelPreset } = msg;
+  const { threadId, objective, taskType, userContext, modelPreset = "standard" } = msg;
 
   if (!threadId || !objective) {
     safeSend(ws, "error", { error: "threadId and objective are required" });
