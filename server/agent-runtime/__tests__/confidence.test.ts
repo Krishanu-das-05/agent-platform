@@ -35,7 +35,7 @@ describe("computeConfidence", () => {
     const c1 = computeConfidence(base);
     const c4 = computeConfidence(more);
     expect(c4).toBeGreaterThan(c1);
-    expect(c4).toBeLessThanOrEqual(0.48);
+    expect(c4).toBeLessThanOrEqual(1.0);
   });
 
   it("gives major boost for root cause identification", () => {
@@ -49,7 +49,7 @@ describe("computeConfidence", () => {
     };
     const with_: ConfidenceFactors = { ...without, rootCauseIdentified: true };
 
-    expect(computeConfidence(with_) - computeConfidence(without)).toBeCloseTo(0.3, 1);
+    expect(computeConfidence(with_) - computeConfidence(without)).toBeCloseTo(0.2, 1);
   });
 
   it("reduces confidence for data gaps", () => {

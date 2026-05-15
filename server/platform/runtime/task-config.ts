@@ -6,12 +6,12 @@ import type { TaskType, TaskConfig, ActionTier } from "../types/runtime-types";
 
 const TASK_CONFIGS: Record<TaskType, TaskConfig> = {
   conversational_query: {
-    maxIterations: 5,
-    timeoutMs: 60_000,
+    maxIterations: 12,
+    timeoutMs: 120_000,
     maxTier: 0 as ActionTier,
     confidenceThreshold: 0.85,
     checkpointOfferThreshold: 0.40,
-    checkpointOfferAfterIterations: 4,
+    checkpointOfferAfterIterations: 8,
   },
   deep_investigation: {
     maxIterations: 20,
@@ -22,12 +22,12 @@ const TASK_CONFIGS: Record<TaskType, TaskConfig> = {
     checkpointOfferAfterIterations: 10,
   },
   subagent_investigation: {
-    maxIterations: 8,
+    maxIterations: 6,
     timeoutMs: 120_000,
     maxTier: 0 as ActionTier,
     confidenceThreshold: 0.75,
     checkpointOfferThreshold: 0.50,
-    checkpointOfferAfterIterations: 6,
+    checkpointOfferAfterIterations: 5,
   },
   background_monitor: {
     maxIterations: 15,
