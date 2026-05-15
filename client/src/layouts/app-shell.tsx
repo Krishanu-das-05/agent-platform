@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { SidebarNav } from "./sidebar-nav";
 import { ChatView } from "@/views/chat-view";
 import { BoardView } from "@/views/board-view";
@@ -14,6 +14,7 @@ import {
   createBoard,
   updateBoard,
   pinBlockToBoard,
+  syncBoards,
 } from "@/lib/board-store";
 import { useQuery } from "@tanstack/react-query";
 
@@ -22,6 +23,10 @@ export function AppShell() {
   const [selectedBoardId, setSelectedBoardId] = useState<string | null>(null);
   const [boards, setBoards] = useState<Board[]>(getBoards);
   const [currentBoard, setCurrentBoard] = useState<Board | null>(null);
+
+  useEffect(() => {
+    syncBoards().then(() => setBoards(getBoards())).catch(() => {});
+  }, []);
 
   const { data: inboxCount = 0 } = useQuery<number>({
     queryKey: ["/api/inbox/count"],

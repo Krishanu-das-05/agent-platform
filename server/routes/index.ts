@@ -30,6 +30,7 @@ import {
 } from "../governance/index";
 import { registerWorkflowRoutes } from "./workflows";
 import { registerMissionControlRoutes } from "./mission-control";
+import { registerBoardRoutes } from "./boards";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -261,6 +262,7 @@ export async function registerRoutes(
   registerCaseFileRoutes(app);
   registerWorkflowRoutes(app);
   registerMissionControlRoutes(app);
+  registerBoardRoutes(app);
 
   // --- New Agent Runtime (feature-flagged) ---
   await initAgentRuntime(httpServer);

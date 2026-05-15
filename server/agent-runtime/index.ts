@@ -21,12 +21,18 @@ import { setAuditQueryFn } from "../platform/governance/audit-ledger";
 import { setApprovalQueryFn } from "../platform/governance/approval-manager";
 import { setPersonaResolver } from "../platform/governance/gate";
 
-// Domain config
+// Domain config — dynamic selection via ACTIVE_DOMAIN env var
 import { factoryMindConfig } from "../domain/factorymind/index";
-import { TOOL_DEFINITIONS } from "../domain/factorymind/tools";
-import { TIER_MAP } from "../domain/factorymind/tier-map";
-import { PERSONA_CONFIGS, VALID_PERSONAS, DEFAULT_PERSONA } from "../domain/factorymind/personas";
-import type { PersonaType } from "../domain/factorymind/personas";
+import { salesAnalyticsConfig } from "../domain/sales-analytics/index";
+import type { DomainConfig } from "../platform/types/domain-config";
+
+function getActiveDomainConfig(): DomainConfig {
+  const domain = process.env.ACTIVE_DOMAIN || "factorymind";
+  if (domain === "sales-analytics") return salesAnalyticsConfig;
+  return factoryMindConfig;
+}
+
+const activeDomainConfig = getActiveDomainConfig();
 
 // Connector registry
 import { connectorRegistry } from "../platform/connectors/index";
@@ -159,9 +165,17 @@ function initializePlatformWithDomain(): void {
   setApprovalQueryFn(query);
 
   // Wire tier map from domain config
-  setTierMap(TIER_MAP);
+  const tierMap: Record<string, number> = {};
+  for (const entry of activeDomainConfig.tierMap) {
+    tierMap[entry.toolName] = entry.tier;
+  }
+  setTierMap(tierMap);
 
   // Wire persona resolver from domain config
+  const validPersonas = activeDomainConfig.validPersonas;
+  const personaConfigs = activeDomainConfig.personaConfigs;
+  const defaultPersona = activeDomainConfig.defaultPersona;
+
   setPersonaResolver(async (userId: string) => {
     try {
       const result = await query<{ persona_type: string }>(
@@ -170,32 +184,26 @@ function initializePlatformWithDomain(): void {
          ORDER BY assigned_at DESC LIMIT 1`,
         [userId]
       );
-      if (result.rows.length > 0 && VALID_PERSONAS.includes(result.rows[0].persona_type as PersonaType)) {
-        const persona = result.rows[0].persona_type as PersonaType;
-        const config = PERSONA_CONFIGS[persona];
+      if (result.rows.length > 0 && validPersonas.includes(result.rows[0].persona_type)) {
+        const persona = result.rows[0].persona_type;
+        const config = personaConfigs[persona];
         return { tier1AutoApprove: config.tier1AutoApprove, persona };
       }
     } catch {}
-    const config = PERSONA_CONFIGS[DEFAULT_PERSONA];
-    return { tier1AutoApprove: config.tier1AutoApprove, persona: DEFAULT_PERSONA };
+    const config = personaConfigs[defaultPersona];
+    return { tier1AutoApprove: config.tier1AutoApprove, persona: defaultPersona };
   });
-
-  console.log(`[platform] Initialized with domain: ${factoryMindConfig.name}`);
 }
 
 async function registerDomainTools(): Promise<void> {
   const registry = getToolRegistry();
 
-  // Register domain tools
-  for (const toolDef of TOOL_DEFINITIONS) {
+  for (const toolDef of activeDomainConfig.toolDefinitions) {
     await registry.register(toolDef as any);
   }
 
-  // Register delegation tools (orchestration layer)
   await registry.register(delegateTool);
   await registry.register(delegateParallelTool);
-
-  console.log(`[agent-runtime] Registered ${registry.getCount()} tools`);
 }
 
 // ---------------------------------------------------------------------------
@@ -213,19 +221,17 @@ async function initMemorySystem(): Promise<void> {
     return;
   }
 
-  insightVault = new InsightVault(query, factoryMindConfig.name);
-  skillRegistry = new SkillRegistry(query, factoryMindConfig.name);
+  insightVault = new InsightVault(query, activeDomainConfig.name);
+  skillRegistry = new SkillRegistry(query, activeDomainConfig.name);
   contextInjector = new ContextInjector(insightVault, skillRegistry);
 
-  if (factoryMindConfig.skillsDirectory) {
+  if (activeDomainConfig.skillsDirectory) {
     try {
-      await skillRegistry.seedFromDirectory(factoryMindConfig.skillsDirectory);
+      await skillRegistry.seedFromDirectory(activeDomainConfig.skillsDirectory);
     } catch (err) {
       console.warn("[memory] Skill seeding failed (non-fatal):", err instanceof Error ? err.message : err);
     }
   }
-
-  console.log("[memory] Insight vault and skill registry initialized");
 }
 
 export async function getMemoryContext(objective: string): Promise<MemoryContext | null> {
@@ -332,7 +338,7 @@ export async function initAgentRuntime(server: Server): Promise<void> {
 }
 
 function registerDomainConnectors(): void {
-  for (const connector of factoryMindConfig.connectors) {
+  for (const connector of activeDomainConfig.connectors) {
     connectorRegistry.register(connector);
   }
 }
@@ -340,10 +346,16 @@ function registerDomainConnectors(): void {
 function printStartupStatus(): void {
   const lines: string[] = [];
 
+  let domainStatus = '✗ Unknown domain';
+  try {
+    const desc = activeDomainConfig.verticalDescription || activeDomainConfig.name;
+    domainStatus = `✓ ${desc}`;
+  } catch { domainStatus = '✗ Domain load failed'; }
+
   let runtimeStatus = '✓ Agent runtime active';
   try {
     const toolCount = getToolRegistry().getCount();
-    runtimeStatus = `✓ Agent runtime active (${toolCount} tools)`;
+    runtimeStatus = `✓ Runtime active (${toolCount} tools)`;
   } catch { runtimeStatus = '✗ Agent runtime failed'; }
 
   let connectorStatus = '○ No connectors';
@@ -376,8 +388,9 @@ function printStartupStatus(): void {
   } catch { vaultStatus = '✗ Vault error'; }
 
   lines.push('╔═══════════════════════════════════════╗');
-  lines.push('║     FactoryMind Platform Ready        ║');
+  lines.push('║       Platform Ready                  ║');
   lines.push('╠═══════════════════════════════════════╣');
+  lines.push(`║  Domain:     ${domainStatus.padEnd(24)}║`);
   lines.push(`║  Runtime:    ${runtimeStatus.padEnd(24)}║`);
   lines.push(`║  Connectors: ${connectorStatus.padEnd(24)}║`);
   lines.push(`║  Memory:     ${memoryStatus.padEnd(24)}║`);

@@ -17,6 +17,43 @@ function saveBoards(boards: Board[]): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(boards));
 }
 
+function persistToServer(board: Board): void {
+  try {
+    fetch("/api/boards", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: board.id, name: board.name, widgets: board.widgets }),
+    }).catch(() => {});
+  } catch {}
+}
+
+function deleteFromServer(id: string): void {
+  try {
+    fetch(`/api/boards/${id}`, { method: "DELETE" }).catch(() => {});
+  } catch {}
+}
+
+export async function syncBoards(): Promise<void> {
+  try {
+    const res = await fetch("/api/boards");
+    if (!res.ok) return;
+    const serverBoards: Board[] = await res.json();
+    if (!Array.isArray(serverBoards) || serverBoards.length === 0) return;
+
+    const local = loadBoards();
+    const localMap = new Map(local.map(b => [b.id, b]));
+
+    for (const sb of serverBoards) {
+      const existing = localMap.get(sb.id);
+      if (!existing || new Date(sb.updatedAt) > new Date(existing.updatedAt)) {
+        localMap.set(sb.id, sb);
+      }
+    }
+
+    saveBoards([...localMap.values()]);
+  } catch {}
+}
+
 export function getBoards(): Board[] {
   return loadBoards();
 }
@@ -37,6 +74,7 @@ export function createBoard(name: string): Board {
   const boards = loadBoards();
   boards.push(board);
   saveBoards(boards);
+  persistToServer(board);
   return board;
 }
 
@@ -46,12 +84,14 @@ export function updateBoard(updated: Board): void {
   if (idx >= 0) {
     boards[idx] = { ...updated, updatedAt: new Date().toISOString() };
     saveBoards(boards);
+    persistToServer(boards[idx]);
   }
 }
 
 export function deleteBoard(id: string): void {
   const boards = loadBoards().filter((b) => b.id !== id);
   saveBoards(boards);
+  deleteFromServer(id);
 }
 
 export function pinBlockToBoard(boardId: string, block: DeepResponseBlock, title?: string): Widget {
@@ -73,6 +113,7 @@ export function pinBlockToBoard(boardId: string, block: DeepResponseBlock, title
   board.widgets.push(widget);
   board.updatedAt = new Date().toISOString();
   saveBoards(boards);
+  persistToServer(board);
   return widget;
 }
 
@@ -83,6 +124,7 @@ export function addWidget(boardId: string, widget: Widget): void {
   board.widgets.push(widget);
   board.updatedAt = new Date().toISOString();
   saveBoards(boards);
+  persistToServer(board);
 }
 
 function getBlockTitle(block: DeepResponseBlock): string | undefined {

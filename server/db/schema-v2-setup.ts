@@ -275,6 +275,20 @@ export async function ensureSchemaV2(): Promise<void> {
     )
   `);
 
+  // --- Boards ---
+  await query(`
+    CREATE TABLE IF NOT EXISTS public.boards (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      domain TEXT NOT NULL DEFAULT 'default',
+      owner_id TEXT NOT NULL DEFAULT 'anonymous',
+      layout_config JSONB NOT NULL DEFAULT '[]',
+      widgets JSONB NOT NULL DEFAULT '[]',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
   // Seed default feature flags
   await query(`
     INSERT INTO feature_flags (key, value, description)
