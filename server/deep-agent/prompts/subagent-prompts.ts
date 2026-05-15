@@ -12,11 +12,29 @@ export const SHARED_SQL_RULES = `
 9. Use \`area\` to scope queries on kpi_shift_indicators and downtime_events. If the user doesn't specify a line, query across all lines or ask which line to analyze.
 
 ### Smart Date Resolution
-Use the latest date with actual data, NOT CURRENT_DATE:
-- "today"/"current" → latest date with data
-- "yesterday" → one day before the latest date with data
-- "this week" → 7 days ending at the latest date with data
-NEVER assume CURRENT_DATE has data. Production data may lag by 1+ days.
+NEVER use CURRENT_DATE or NOW() as the anchor for "last week" or "recent" queries. Production data may be weeks or months behind the current date.
+
+ALWAYS anchor to the latest available data in the table:
+\`\`\`sql
+WITH latest AS (
+  SELECT MAX(production_day) AS max_day
+  FROM kpi_shift_indicators
+)
+SELECT ... FROM kpi_shift_indicators, latest
+WHERE production_day >= max_day - INTERVAL '7 days'
+\`\`\`
+
+For screw_measurements use measurement_date:
+\`\`\`sql
+WITH latest AS (
+  SELECT MAX(measurement_date) AS max_dt
+  FROM screw_measurements
+)
+SELECT ... FROM screw_measurements, latest
+WHERE measurement_date >= max_dt - INTERVAL '7 days'
+\`\`\`
+
+For downtime_events use production_day like kpi_shift_indicators.
 
 ### Zero-Row Recovery
 If a query returns 0 rows:
@@ -230,12 +248,15 @@ ORDER BY nio_pct DESC
 
 #### NIO rate over time
 \`\`\`sql
+WITH latest AS (
+  SELECT MAX(measurement_date) AS max_dt FROM screw_measurements
+)
 SELECT LEFT(shift, 10) AS production_day,
        COUNT(*) AS total,
        COUNT(*) FILTER (WHERE conclusion = 'NIO') AS nio_count,
        ROUND(COUNT(*) FILTER (WHERE conclusion = 'NIO') * 100.0 / NULLIF(COUNT(*), 0), 2) AS nio_pct
-FROM screw_measurements
-WHERE measurement_date >= NOW() - INTERVAL '7 days'
+FROM screw_measurements, latest
+WHERE measurement_date >= max_dt - INTERVAL '7 days'
 GROUP BY LEFT(shift, 10)
 ORDER BY production_day
 \`\`\`
