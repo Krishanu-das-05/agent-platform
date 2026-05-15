@@ -10,6 +10,12 @@ import type {
 } from "./types";
 import type { LLMInterface } from "./runtime";
 import { createModelWithFallbacks } from "../deep-agent/config/models";
+import {
+  SHARED_SQL_RULES,
+  kpiDomainRules,
+  downtimeDomainRules,
+  mrsDomainRules,
+} from "../deep-agent/prompts/subagent-prompts";
 
 // ---------------------------------------------------------------------------
 // LLM Implementation — Wraps existing model infrastructure for the new runtime
@@ -36,8 +42,8 @@ You do NOT have direct database/SQL access. You coordinate deep investigations b
 Available specialists:
 - **kpi_analyst**: Production KPIs — delta, OEE, availability, loss categories. Queries kpi_shift_indicators.
 - **downtime_analyst**: Downtime investigation — duration, classification hierarchy, station impact. Queries downtime_events.
-- **mrs_analyst**: MRS manufacturing data — vehicle orders, faults (symptom/cause/rework), screw/bolt quality. Queries orders_data, faults_data, screw_measurements.
-- **quality_analyst**: Cross-domain quality correlation — correlates faults, screws, and orders.
+- **mrs_analyst**: MRS screw/bolt quality data — NIO rates, fault codes, checkpoint analysis. Queries screw_measurements.
+- **quality_analyst**: Screw quality patterns — correlates NIO failures across checkpoints, stations, and shifts. Queries screw_measurements.
 
 ## Delegation Rules
 1. Use delegate_parallel when the question spans multiple domains (launch 2-3 specialists simultaneously)
@@ -74,6 +80,20 @@ function buildUserContextString(ctx?: UserContext): string {
   return parts.length > 0 ? `\n\nUser Context:\n${parts.join("\n")}` : "";
 }
 
+function getSpecialistDomainContext(agentId: AgentSpecialization): string {
+  switch (agentId) {
+    case "kpi_analyst":
+      return `\n\n${SHARED_SQL_RULES}\n\n${kpiDomainRules}`;
+    case "downtime_analyst":
+      return `\n\n${SHARED_SQL_RULES}\n\n${downtimeDomainRules}`;
+    case "mrs_analyst":
+    case "quality_analyst":
+      return `\n\n${SHARED_SQL_RULES}\n\n${mrsDomainRules}`;
+    default:
+      return "";
+  }
+}
+
 export class RuntimeLLM implements LLMInterface {
   private model: ChatOpenAI | AzureChatOpenAI;
   private preset: ModelPreset;
@@ -101,7 +121,8 @@ export class RuntimeLLM implements LLMInterface {
   ): Promise<{ plan: string; toolCall: ToolCall | null }> {
     const contextStr = buildUserContextString(userContext);
     const basePrompt = this.agentId === "orchestrator" ? ORCHESTRATOR_SYSTEM_PROMPT : REASONING_SYSTEM_PROMPT;
-    const systemContent = `${basePrompt}${contextStr}${this.memoryPromptSuffix}`;
+    const domainContext = getSpecialistDomainContext(this.agentId);
+    const systemContent = `${basePrompt}${domainContext}${contextStr}${this.memoryPromptSuffix}`;
 
     const userContent = `## Objective
 ${objective}
