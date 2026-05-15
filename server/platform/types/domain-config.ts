@@ -1,9 +1,11 @@
 import type { ActionTier } from "./runtime-types";
+import type { ConnectorDefinition } from "../connectors/types";
 
 // ---------------------------------------------------------------------------
 // DomainConfig — The contract between Platform and Domain layers
 // ---------------------------------------------------------------------------
 
+/** @deprecated Use ConnectorDefinition[] via connectors field instead */
 export interface DataSourceConfig {
   name: string;
   tables: string[];
@@ -59,7 +61,9 @@ export interface TierMapEntry {
 
 export interface DomainConfig {
   name: string;
+  /** @deprecated Use connectors instead */
   dataSources: DataSourceConfig[];
+  connectors: ConnectorDefinition[];
   toolDefinitions: DomainToolDefinition[];
   specialistConfigs: Record<string, SpecialistConfig>;
   personaConfigs: Record<string, PersonaConfig>;
@@ -68,4 +72,9 @@ export interface DomainConfig {
   tierMap: TierMapEntry[];
   agentClassifier?: (objective: string) => string;
   skillsDirectory?: string;
+  verticalName?: string;
+  verticalDescription?: string;
+  defaultTimeRange?: string;
+  entityLabel?: string;
+  entityIdColumn?: string;
 }

@@ -28,6 +28,9 @@ import { TIER_MAP } from "../domain/factorymind/tier-map";
 import { PERSONA_CONFIGS, VALID_PERSONAS, DEFAULT_PERSONA } from "../domain/factorymind/personas";
 import type { PersonaType } from "../domain/factorymind/personas";
 
+// Connector registry
+import { connectorRegistry } from "../platform/connectors/index";
+
 // Delegation tools (these are part of the agent orchestration layer)
 import { delegateTool, delegateParallelTool } from "../agents/tools/delegate-tools";
 
@@ -319,12 +322,20 @@ export async function getNerveStatus(): Promise<NerveStatus> {
 
 export async function initAgentRuntime(server: Server): Promise<void> {
   initializePlatformWithDomain();
+  registerDomainConnectors();
   await registerDomainTools();
   registerAgentWebSocket(server);
   recoverStaleTasks();
   await initMemorySystem();
   await initNerveSystem();
   console.log("[agent-runtime] Initialized");
+}
+
+function registerDomainConnectors(): void {
+  for (const connector of factoryMindConfig.connectors) {
+    connectorRegistry.register(connector);
+  }
+  console.log(`[agent-runtime] Registered ${factoryMindConfig.connectors.length} connector(s)`);
 }
 
 // ---------------------------------------------------------------------------

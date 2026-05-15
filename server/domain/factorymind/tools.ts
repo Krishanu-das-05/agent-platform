@@ -1,8 +1,8 @@
 import type { DomainToolDefinition, DomainToolResult } from "../../platform/types/domain-config";
-import { getAgentClient } from "../../db/connection";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { ALL_TABLES } from "./data-sources";
+import { connectorRegistry } from "../../platform/connectors/index";
 
 // ---------------------------------------------------------------------------
 // SQL Validation
@@ -50,10 +50,10 @@ function validateTableAccess(sql: string, allowedTables: string[]): { valid: boo
 }
 
 // ---------------------------------------------------------------------------
-// SQL Execution Core
+// SQL Execution Core — routes through ConnectorRegistry
 // ---------------------------------------------------------------------------
 
-async function executeSqlQuery(sql: string, allowedTables: string[]): Promise<DomainToolResult> {
+async function executeSqlQuery(sql: string, allowedTables: string[], connectorId = 'factorymind_db'): Promise<DomainToolResult> {
   const startTime = Date.now();
 
   const sqlValidation = validateSql(sql);
@@ -67,37 +67,35 @@ async function executeSqlQuery(sql: string, allowedTables: string[]): Promise<Do
   }
 
   try {
-    const client = await getAgentClient();
-    try {
-      await client.query("SET statement_timeout = '30s'");
-      const result = await client.query(sql);
-      const rows = result.rows || [];
-      const rowCount = Math.min(rows.length, MAX_ROWS);
+    const result = await connectorRegistry.execute({
+      connectorId,
+      query: sql,
+    });
 
-      const truncatedRows = rows.slice(0, MAX_ROWS).map((row: Record<string, unknown>) => {
-        const tr: Record<string, unknown> = {};
-        for (const [key, value] of Object.entries(row)) {
-          tr[key] = typeof value === "string" && value.length > 200 ? value.substring(0, 200) + "..." : value;
-        }
-        return tr;
-      });
+    const rows = result.rows as Record<string, unknown>[];
+    const rowCount = Math.min(rows.length, MAX_ROWS);
 
-      return {
-        success: true,
-        type: "sql_result",
-        data: JSON.stringify({
-          rows: truncatedRows,
-          rowCount,
-          totalCount: rows.length,
-          truncated: rows.length > MAX_ROWS,
-          columns: result.fields?.map((f: { name: string }) => f.name) || [],
-        }),
+    const truncatedRows = rows.slice(0, MAX_ROWS).map((row: Record<string, unknown>) => {
+      const tr: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(row)) {
+        tr[key] = typeof value === "string" && value.length > 200 ? value.substring(0, 200) + "..." : value;
+      }
+      return tr;
+    });
+
+    return {
+      success: true,
+      type: "sql_result",
+      data: JSON.stringify({
+        rows: truncatedRows,
         rowCount,
-        durationMs: Date.now() - startTime,
-      };
-    } finally {
-      client.release();
-    }
+        totalCount: result.rowCount,
+        truncated: result.truncated,
+        columns: rows.length > 0 ? Object.keys(rows[0]) : [],
+      }),
+      rowCount,
+      durationMs: Date.now() - startTime,
+    };
   } catch (err) {
     return {
       success: false,

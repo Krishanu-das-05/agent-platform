@@ -21,6 +21,7 @@ import {
   type PersonaType,
 } from "../auth/personas";
 import { initAgentRuntime, getNerveStatus, getInsights, getSkills, promoteInsightToSkill } from "../agent-runtime/index";
+import { connectorRegistry } from "../platform/connectors/index";
 import {
   getPendingApprovals,
   resolveApproval,
@@ -197,7 +198,7 @@ export async function registerRoutes(
   // --- Board Query (read-only SQL for widgets) ---
   app.post("/api/board/query", async (req: Request, res: Response) => {
     try {
-      const { sql } = req.body;
+      const { sql, connectorId } = req.body;
       if (!sql || typeof sql !== "string") {
         return res.status(400).json({ error: "sql (string) is required" });
       }
@@ -217,23 +218,34 @@ export async function registerRoutes(
           return res.status(400).json({ error: "Forbidden SQL pattern detected" });
         }
       }
-      const { getAgentClient } = await import("../db/connection");
-      const client = await getAgentClient();
-      try {
-        await client.query("SET statement_timeout = '15s'");
-        const result = await client.query(trimmed);
-        const rows = (result.rows || []).slice(0, 500);
-        res.json({
-          rows,
-          columns: result.fields?.map((f: { name: string }) => f.name) || [],
-          rowCount: rows.length,
-        });
-      } finally {
-        client.release();
-      }
+      const targetConnector = connectorId || 'factorymind_db';
+      const result = await connectorRegistry.execute({
+        connectorId: targetConnector,
+        query: trimmed,
+      });
+      const rows = result.rows.slice(0, 500) as Record<string, unknown>[];
+      res.json({
+        rows,
+        columns: rows.length > 0 ? Object.keys(rows[0]) : [],
+        rowCount: rows.length,
+      });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : "Query failed" });
     }
+  });
+
+  // --- Connectors ---
+  app.get("/api/connectors", (_req: Request, res: Response) => {
+    const connectors = connectorRegistry.list().map(c => ({
+      id: c.id,
+      type: c.type,
+      name: c.name,
+      description: c.description,
+      config: Object.fromEntries(
+        Object.entries(c.config).filter(([_, v]) => typeof v !== 'function')
+      ),
+    }));
+    res.json(connectors);
   });
 
   // --- Existing routes ---
