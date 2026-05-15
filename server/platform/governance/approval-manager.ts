@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from "uuid";
 import { logAuditEntry } from "./audit-ledger";
 import type { PendingApproval } from "./types";
 import type { ActionTier, ApprovalDecision } from "../types/runtime-types";
+import { getNotifier } from "../notifications/notifier";
 
 // ---------------------------------------------------------------------------
 // Approval Manager — Creates, resolves, and expires pending approvals
@@ -48,6 +49,15 @@ export async function createPendingApproval(params: {
         JSON.stringify(params.toolInput),
       ]
     );
+
+    void getNotifier().notify({
+      type: "approval_required",
+      title: "Action requires approval",
+      body: `A tier-${params.tier} action "${params.toolName}" requires your approval.`,
+      severity: "warning",
+      taskId: params.taskId,
+      metadata: { toolName: params.toolName, tier: params.tier, input: params.toolInput },
+    });
   } catch (err) {
     console.warn("[governance] Failed to create pending approval:", err instanceof Error ? err.message : err);
   }

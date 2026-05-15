@@ -6,6 +6,7 @@ import { runTask } from "../agent-runtime/index";
 import type { AgentSpecialization } from "../agent-runtime/types";
 import { getFeatureFlags } from "../config/feature-flags";
 import { getWorkflowCompiler } from "./workflow-init";
+import { getNotifier } from "../platform/notifications/notifier";
 
 export interface WorkflowDefinition {
   trigger: {
@@ -275,10 +276,11 @@ async function executeWorkflowAsync(
     });
 
     const durationMs = Date.now() - startMs;
+    const runStatus = result.status === "done" ? "completed" : "failed";
 
     await query(
       `UPDATE workflow_runs SET status = $1, completed_at = NOW(), result = $2 WHERE id = $3`,
-      [result.status === "done" ? "completed" : "failed", JSON.stringify(result), runId]
+      [runStatus, JSON.stringify(result), runId]
     );
 
     await query(
@@ -289,16 +291,41 @@ async function executeWorkflowAsync(
          avg_duration_ms = COALESCE((avg_duration_ms * run_count + $2) / (run_count + 1), $2),
          updated_at = NOW()
        WHERE id = $3`,
-      [result.status === "done" ? "completed" : "failed", durationMs, workflowId]
+      [runStatus, durationMs, workflowId]
     );
+
+    void getNotifier().notify({
+      type: runStatus === "completed" ? "workflow_completed" : "workflow_failed",
+      title: runStatus === "completed"
+        ? `Workflow completed: ${definition.action.objective}`
+        : `Workflow failed: ${definition.action.objective}`,
+      body: runStatus === "completed"
+        ? `Workflow completed successfully.`
+        : `Workflow failed: ${result.error ?? 'Unknown error'}`,
+      severity: runStatus === "failed" ? "warning" : "info",
+      workflowId,
+      taskId: runId,
+      metadata: { notifyPersonas: definition.action.notifyPersonas ?? [] },
+    });
   } catch (err) {
+    const errorMsg = err instanceof Error ? err.message : "Unknown error";
     await query(
       `UPDATE workflow_runs SET status = 'failed', completed_at = NOW(), error = $1 WHERE id = $2`,
-      [err instanceof Error ? err.message : "Unknown error", runId]
+      [errorMsg, runId]
     );
     await query(
       `UPDATE workflows SET run_count = run_count + 1, last_run_at = NOW(), last_run_status = 'failed', updated_at = NOW() WHERE id = $1`,
       [workflowId]
     );
+
+    void getNotifier().notify({
+      type: "workflow_failed",
+      title: `Workflow failed: ${definition.action.objective}`,
+      body: `Workflow failed: ${errorMsg}`,
+      severity: "warning",
+      workflowId,
+      taskId: runId,
+      metadata: { notifyPersonas: definition.action.notifyPersonas ?? [] },
+    });
   }
 }

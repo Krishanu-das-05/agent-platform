@@ -21,6 +21,7 @@ export interface McpConfig {
   serverUrl: string;
   serverName: string;
   toolNames: string[];
+  apiKey?: string;
 }
 
 export interface RestApiConfig {

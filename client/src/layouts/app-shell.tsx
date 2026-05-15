@@ -32,10 +32,21 @@ export function AppShell() {
     queryKey: ["/api/inbox/count"],
     queryFn: async () => {
       try {
-        const res = await fetch("/api/inbox");
-        if (!res.ok) return 0;
-        const data = await res.json();
-        return Array.isArray(data) ? data.length : 0;
+        const [approvalRes, notifRes] = await Promise.all([
+          fetch("/api/inbox"),
+          fetch("/api/notifications/count"),
+        ]);
+        let approvals = 0;
+        let unread = 0;
+        if (approvalRes.ok) {
+          const data = await approvalRes.json();
+          approvals = Array.isArray(data) ? data.length : 0;
+        }
+        if (notifRes.ok) {
+          const data = await notifRes.json();
+          unread = data.unread ?? 0;
+        }
+        return approvals + unread;
       } catch {
         return 0;
       }

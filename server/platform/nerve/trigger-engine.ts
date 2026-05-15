@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from "uuid";
 import { CronExpressionParser } from "cron-parser";
 import { broadcastToMissionControl } from "../runtime/event-emitter";
+import { getNotifier } from "../notifications/notifier";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -324,6 +325,15 @@ export class NerveTriggerEngine {
       taskId: fireLogId,
       objective: `[nerve] Trigger fired: ${trigger.name}`,
       agentId: action.agentId || "orchestrator",
+    });
+
+    void getNotifier().notify({
+      type: "trigger_fired",
+      title: `Trigger activated: ${trigger.name}`,
+      body: `Condition met (value: ${metricValue}). Investigation started.`,
+      severity: "info",
+      triggerId: trigger.id,
+      metadata: { metricValue, conditionMet: true },
     });
 
     // Execute the workflow action

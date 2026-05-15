@@ -31,12 +31,15 @@ import {
 import { registerWorkflowRoutes } from "./workflows";
 import { registerMissionControlRoutes } from "./mission-control";
 import { registerBoardRoutes } from "./boards";
+import { registerNotificationRoutes } from "./notifications";
+import { initNotifier } from "../platform/notifications/notifier";
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
   await storage.loadData();
+  initNotifier(query as any);
 
   // --- Auth ---
   app.get("/api/auth/me", (req: Request, res: Response) => {
@@ -263,6 +266,7 @@ export async function registerRoutes(
   registerWorkflowRoutes(app);
   registerMissionControlRoutes(app);
   registerBoardRoutes(app);
+  registerNotificationRoutes(app);
 
   // --- New Agent Runtime (feature-flagged) ---
   await initAgentRuntime(httpServer);
