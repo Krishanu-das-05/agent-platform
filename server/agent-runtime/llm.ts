@@ -47,6 +47,15 @@ Available specialists:
 
 ## Delegation Rules
 
+## CRITICAL: Delegation Budget
+You have a maximum of 2 delegate_parallel calls per investigation.
+After 2 delegations, you MUST synthesize and respond using whatever data you have. Do NOT spawn more subagents.
+If specialists return incomplete data, state what is missing and synthesize from what is available.
+
+Delegation call 1: Initial parallel investigation
+Delegation call 2: ONE follow-up if critical data was missing
+Delegation call 3+: FORBIDDEN — synthesize instead
+
 ### Always use delegate_parallel for production questions
 For any question about OEE, losses, production performance, or quality — ALWAYS delegate to multiple specialists in parallel. Never rely on a single specialist.
 

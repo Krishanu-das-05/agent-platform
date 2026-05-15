@@ -70,6 +70,7 @@ export class AgentRuntime {
   private pendingApprovalResolver: ((decision: ApprovalDecision) => void) | null = null;
   private abortController: AbortController;
   private checkpointOffered = false;
+  private delegationCount = 0;
 
   constructor(
     runtimeConfig: RuntimeConfig,
@@ -204,9 +205,23 @@ export class AgentRuntime {
           }
         }
 
-        // ACT
+        // ACT — enforce delegation budget
+        if ((toolCall.name === "delegate" || toolCall.name === "delegate_parallel") && this.delegationCount >= 2) {
+          this.scratchpad.addObservation(
+            "SYNTHESIS REQUIRED: You have used your delegation budget (2 calls). " +
+            "You must now synthesize a final answer from the specialist results you have received. " +
+            "Do not call delegate or delegate_parallel again."
+          );
+          this.state.iteration++;
+          continue;
+        }
+
         this.emit({ type: "tool_executing", toolName: toolCall.name, input: toolCall.input });
         this.scratchpad.addToolCall(toolCall.name, JSON.stringify(toolCall.input).substring(0, 500));
+
+        if (toolCall.name === "delegate" || toolCall.name === "delegate_parallel") {
+          this.delegationCount++;
+        }
 
         const result = await getToolExecutor().execute(toolCall);
 

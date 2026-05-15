@@ -6,7 +6,7 @@ import type { TaskType, TaskConfig, ActionTier } from "../types/runtime-types";
 
 const TASK_CONFIGS: Record<TaskType, TaskConfig> = {
   conversational_query: {
-    maxIterations: 12,
+    maxIterations: 8,
     timeoutMs: 120_000,
     maxTier: 0 as ActionTier,
     confidenceThreshold: 0.85,
