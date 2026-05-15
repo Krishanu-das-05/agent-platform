@@ -13,6 +13,7 @@ export async function ensureSchemaV2(): Promise<void> {
 
   if (cnt >= 7) {
     console.log("[db] Schema V2 tables exist — skipping setup");
+    await ensureFeatureFlagsEnabled();
     return;
   }
 
@@ -293,13 +294,33 @@ export async function ensureSchemaV2(): Promise<void> {
   await query(`
     INSERT INTO feature_flags (key, value, description)
     VALUES
-      ('USE_NEW_RUNTIME', 'false', 'Enable new agent runtime system'),
-      ('NERVE_SYSTEM_ENABLED', 'false', 'Enable autonomous nerve system triggers'),
-      ('MISSION_CONTROL_ENABLED', 'false', 'Enable mission control UI'),
-      ('WORKFLOW_BUILDER_ENABLED', 'false', 'Enable workflow builder UI'),
-      ('INSIGHT_VAULT_ENABLED', 'false', 'Enable L4 insight vault')
+      ('USE_NEW_RUNTIME', 'true', 'Enable new agent runtime system'),
+      ('NERVE_SYSTEM_ENABLED', 'true', 'Enable autonomous nerve system triggers'),
+      ('MISSION_CONTROL_ENABLED', 'true', 'Enable mission control UI'),
+      ('WORKFLOW_BUILDER_ENABLED', 'true', 'Enable workflow builder UI'),
+      ('INSIGHT_VAULT_ENABLED', 'true', 'Enable L4 insight vault')
     ON CONFLICT (key) DO NOTHING
   `);
 
+  await ensureFeatureFlagsEnabled();
+
   console.log("[db] Schema V2 setup complete");
+}
+
+async function ensureFeatureFlagsEnabled(): Promise<void> {
+  try {
+    await query(`
+      UPDATE feature_flags
+      SET value = 'true'
+      WHERE key IN (
+        'USE_NEW_RUNTIME',
+        'NERVE_SYSTEM_ENABLED',
+        'INSIGHT_VAULT_ENABLED',
+        'MISSION_CONTROL_ENABLED',
+        'WORKFLOW_BUILDER_ENABLED'
+      ) AND value = 'false'
+    `);
+  } catch (err) {
+    console.warn("[db] Non-fatal: could not update feature flags:", err instanceof Error ? err.message : err);
+  }
 }

@@ -39,7 +39,7 @@ export const SPECIALIST_CONFIGS: Record<string, SpecialistConfig> = {
     label: "MRS Analyst",
     systemPromptPreamble:
       "You are an MRS (Manufacturing Reference System) analyst for Mercedes-Benz production lines in Hall 46.\n" +
-      "You analyze data from `orders_data`, `faults_data`, and `screw_measurements` using execute_mrs_sql and lookup_fault_code.",
+      "You analyze screw/bolt quality data from `screw_measurements` using execute_mrs_sql and lookup_fault_code.",
     domainRules: mrsDomainRules,
     allowedTools: ["execute_mrs_sql", "lookup_fault_code"],
     maxIterations: 8,
@@ -50,8 +50,8 @@ export const SPECIALIST_CONFIGS: Record<string, SpecialistConfig> = {
     label: "Quality Analyst",
     systemPromptPreamble:
       "You are a Quality Analyst for Mercedes-Benz production lines in Hall 46.\n" +
-      "You correlate data across MRS tables and downtime events to identify quality patterns.\n" +
-      "You analyze `orders_data`, `faults_data`, `screw_measurements` using execute_mrs_sql and lookup_fault_code.",
+      "You analyze screw/bolt quality measurements to identify quality patterns.\n" +
+      "You query `screw_measurements` using execute_mrs_sql and lookup_fault_code.",
     domainRules: mrsDomainRules,
     allowedTools: ["execute_mrs_sql", "lookup_fault_code"],
     maxIterations: 8,

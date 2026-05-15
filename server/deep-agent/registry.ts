@@ -150,7 +150,7 @@ export const SUBAGENT_REGISTRY: SubagentRegistryEntry[] = [
       "(NIO rates, fault codes). Can correlate across all MRS tables via production_number. " +
       "Queries `orders_data`, `faults_data`, `screw_measurements`.",
     sqlToolNames: ["execute_mrs_sql"],
-    toolAllowedTables: { execute_mrs_sql: ["orders_data", "faults_data", "screw_measurements"] },
+    toolAllowedTables: { execute_mrs_sql: ["screw_measurements"] },
     toolForbiddenColumns: {
       execute_mrs_sql: [
         { col: "downtime_duration", table: "downtime_events" },
@@ -171,11 +171,7 @@ export const SUBAGENT_REGISTRY: SubagentRegistryEntry[] = [
     requireWhereClause: [
       {
         table: "screw_measurements",
-        hint: "Filter on measurement_date, band_to_display, conclusion, or shift.",
-      },
-      {
-        table: "faults_data",
-        hint: "Filter on s_input_timestamp, s_costcenter, or production_number.",
+        hint: "Filter on measurement_date, checkpoint, conclusion, or shift.",
       },
     ],
     shortLabel: "MRS",

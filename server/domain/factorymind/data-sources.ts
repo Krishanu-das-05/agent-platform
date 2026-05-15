@@ -9,8 +9,6 @@ import { agentQuery } from "../../db/connection";
 export const ALL_TABLES = [
   "kpi_shift_indicators",
   "downtime_events",
-  "orders_data",
-  "faults_data",
   "screw_measurements",
 ];
 
@@ -26,7 +24,7 @@ export const DATA_SOURCES: DataSourceConfig[] = [
   },
   {
     name: "mrs",
-    tables: ["orders_data", "faults_data", "screw_measurements"],
+    tables: ["screw_measurements"],
   },
 ];
 
@@ -51,8 +49,6 @@ export const PRIMARY_CONNECTOR: ConnectorDefinition = {
     allowedTables: [
       'kpi_shift_indicators',
       'downtime_events',
-      'orders_data',
-      'faults_data',
       'screw_measurements',
     ],
     maxRows: 1000,
