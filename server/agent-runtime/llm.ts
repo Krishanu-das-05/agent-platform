@@ -104,8 +104,7 @@ export class RuntimeLLM implements LLMInterface {
     this.preset = preset;
     this.agentId = agentId;
     const role = agentId === "orchestrator" ? "supervisor" : "subagent";
-    // Force gpt-4.1 for standard preset to avoid Responses API issues with reasoning models
-    const modelOverride = preset === "standard" ? "gpt-4.1" : undefined;
+    const modelOverride = preset === "standard" ? "gpt-5.4" : undefined;
     this.model = createModelWithFallbacks(role, { modelOverride });
   }
 
@@ -196,7 +195,7 @@ ${objective}
 ${findingsText}
 
 ## Full Investigation Context
-${scratchpadContext.substring(0, 6000)}
+${scratchpadContext.substring(0, 30000)}
 
 ## Instructions
 Compose a response with:

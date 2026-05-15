@@ -69,8 +69,8 @@ export function getConfig(): AppConfig {
       return {
         endpoint: requiredEnv("AZURE_OPENAI_ENDPOINT").replace(/\/+$/, ""),
         apiKey: requiredEnv("AZURE_OPENAI_API_KEY"),
-        deployment: optionalEnv("AZURE_OPENAI_DEPLOYMENT", "gpt-4.1"),
-        apiVersion: optionalEnv("AZURE_OPENAI_API_VERSION", "2024-12-01-preview"),
+        deployment: optionalEnv("AZURE_OPENAI_DEPLOYMENT", "gpt-5.4"),
+        apiVersion: optionalEnv("AZURE_OPENAI_API_VERSION", "2025-04-01-preview"),
       };
     },
     get isProduction() { return this.nodeEnv === "production"; },
@@ -113,8 +113,8 @@ export function logConfigStatus(): void {
     const azureKey = process.env.AZURE_OPENAI_API_KEY?.trim() || "";
     console.log(`│ Azure Endpt : ${azureEndpoint ? azureEndpoint.replace(/^(https?:\/\/[^/]+).*/, "$1/...") : "MISSING"}`);
     console.log(`│ Azure Key   : ${azureKey ? `${azureKey.substring(0, 4)}****${azureKey.substring(azureKey.length - 2)} (${azureKey.length} chars)` : "MISSING"}`);
-    console.log(`│ Deployment  : ${optionalEnv("AZURE_OPENAI_DEPLOYMENT", "gpt-4.1")}`);
-    console.log(`│ API Version : ${optionalEnv("AZURE_OPENAI_API_VERSION", "2024-12-01-preview")}`);
+    console.log(`│ Deployment  : ${optionalEnv("AZURE_OPENAI_DEPLOYMENT", "gpt-5.4")}`);
+    console.log(`│ API Version : ${optionalEnv("AZURE_OPENAI_API_VERSION", "2025-04-01-preview")}`);
   } else {
     console.log(`│ OpenAI Base : ${process.env.AI_INTEGRATIONS_OPENAI_BASE_URL ? "configured" : "MISSING"}`);
     console.log(`│ OpenAI Key  : ${process.env.AI_INTEGRATIONS_OPENAI_API_KEY ? "configured" : "MISSING"}`);

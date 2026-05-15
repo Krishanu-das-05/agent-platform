@@ -74,7 +74,7 @@ export class Scratchpad {
     return { isDeadEnd: false, hint: null };
   }
 
-  toReasoningContext(maxTokens: number = 4000): string {
+  toReasoningContext(maxTokens: number = 16000): string {
     if (this.entries.length === 0) return "No prior observations yet.";
 
     const estimateTokens = (text: string) => Math.ceil(text.length / 4);
@@ -108,7 +108,8 @@ export class Scratchpad {
           e.type === "tool_call" ? `TOOL[${e.toolName}]` :
           e.type === "observation" ? `OBS${e.rowCount !== undefined ? `[${e.rowCount} rows]` : ""}` :
           e.type === "hypothesis" ? "HYPO" : e.type.toUpperCase();
-        return `- ${prefix}: ${e.content.substring(0, 300)}`;
+        const maxLen = e.type === "observation" ? 12000 : 300;
+        return `- ${prefix}: ${e.content.substring(0, maxLen)}`;
       }).join("\n");
 
     if (tokenCount + estimateTokens(recentSection) <= maxTokens) {

@@ -1,4 +1,4 @@
-const defaultModel = process.env.AZURE_OPENAI_DEPLOYMENT || "gpt-4.1";
+const defaultModel = process.env.AZURE_OPENAI_DEPLOYMENT || "gpt-5.4";
 
 export const MODELS = {
   router: defaultModel,
@@ -17,8 +17,8 @@ export interface ModelPreset {
 }
 
 export const MODEL_PRESETS: Record<string, ModelPreset> = {
-  "gpt52":     { label: "GPT-5.2",      analyst: "gpt-5.2",      responseGen: "gpt-5.2",      description: "Most capable — best for complex analysis" },
-  "standard":  { label: "GPT-4.1",      analyst: defaultModel,    responseGen: defaultModel,    description: "Reliable and fast", isDefault: true },
+  "gpt54":     { label: "GPT-5.4",      analyst: "gpt-5.4",      responseGen: "gpt-5.4",      description: "Most capable — best for complex analysis" },
+  "standard":  { label: "GPT-5.4",      analyst: defaultModel,    responseGen: defaultModel,    description: "Reliable and fast", isDefault: true },
 };
 
 export const DEFAULT_MODEL_PRESET = "standard";

@@ -16,7 +16,7 @@ export class SpecialistLLM implements LLMInterface {
   private systemPrompt: string;
 
   constructor(config: SpecialistConfig, schemaContext: string) {
-    this.model = createModelWithFallbacks("subagent", { modelOverride: "gpt-4.1" });
+    this.model = createModelWithFallbacks("subagent", { modelOverride: "gpt-5.4" });
     this.systemPrompt = getSpecialistSystemPrompt(config, schemaContext);
   }
 

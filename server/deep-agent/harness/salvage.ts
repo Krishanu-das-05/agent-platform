@@ -153,7 +153,7 @@ Synthesize these partial results into a coherent response. Note which analyses a
   } catch (primaryErr) {
     console.warn("[salvage] Primary synthesis failed, trying fallback model:", primaryErr);
     try {
-      const fallbackModel = createModel("summarizer", { modelOverride: "gpt-4.1" });
+      const fallbackModel = createModel("summarizer", { modelOverride: "gpt-5.4" });
       const structured = fallbackModel.withStructuredOutput(DeepResponseSchema);
       const result = await Promise.race([
         structured.invoke(prompt),

@@ -30,32 +30,32 @@ interface ModelRoleConfig {
 
 export const MODEL_CONFIG: Record<ModelRole, ModelRoleConfig> = {
   supervisor: {
-    model: process.env.DEEP_AGENT_MODEL || "gpt-5.2",
+    model: process.env.DEEP_AGENT_MODEL || "gpt-5.4",
     fallbacks: (process.env.DEEP_SUPERVISOR_FALLBACK_MODELS || process.env.DEEP_FALLBACK_MODELS || "")
       ? (process.env.DEEP_SUPERVISOR_FALLBACK_MODELS || process.env.DEEP_FALLBACK_MODELS || "")
           .split(",")
           .map((m) => m.trim())
           .filter(Boolean)
-      : ["gpt-4.1"],
+      : ["gpt-5.4"],
   },
   subagent: {
-    model: process.env.DEEP_SUBAGENT_MODEL || "gpt-5.2",
+    model: process.env.DEEP_SUBAGENT_MODEL || "gpt-5.4",
     fallbacks: (process.env.DEEP_SUBAGENT_FALLBACK_MODELS || process.env.DEEP_FALLBACK_MODELS || "")
       ? (process.env.DEEP_SUBAGENT_FALLBACK_MODELS || process.env.DEEP_FALLBACK_MODELS || "")
           .split(",")
           .map((m) => m.trim())
           .filter(Boolean)
-      : ["gpt-4.1"],
+      : ["gpt-5.4"],
   },
   summarizer: {
-    model: process.env.DEEP_SUMMARIZER_MODEL || "gpt-4.1-mini",
-    fallbacks: ["gpt-4.1-mini"],
+    model: process.env.DEEP_SUMMARIZER_MODEL || "gpt-5.4",
+    fallbacks: ["gpt-5.4"],
   },
 };
 
 export function getSubagentModel(modelKey: string): string {
   const envKey = SUBAGENT_MODEL_KEY_MAP[modelKey];
-  return (envKey ? process.env[envKey] : undefined) || process.env.DEEP_SUBAGENT_MODEL || process.env.DEEP_AGENT_MODEL || "gpt-4.1";
+  return (envKey ? process.env[envKey] : undefined) || process.env.DEEP_SUBAGENT_MODEL || process.env.DEEP_AGENT_MODEL || "gpt-5.4";
 }
 
 function detectProvider(): "openai" | "azure_openai" {
@@ -128,7 +128,7 @@ export function createModel(
         ? `https://${process.env.AZURE_OPENAI_API_INSTANCE_NAME}.openai.azure.com`
         : "");
     const apiKey = process.env.AZURE_OPENAI_API_KEY || "";
-    const apiVersion = process.env.AZURE_OPENAI_API_VERSION || "2024-12-01-preview";
+    const apiVersion = process.env.AZURE_OPENAI_API_VERSION || "2025-04-01-preview";
     const deploymentEnvMap: Record<ModelRole, string> = {
       supervisor: "AZURE_OPENAI_SUPERVISOR_DEPLOYMENT",
       subagent: "AZURE_OPENAI_SUBAGENT_DEPLOYMENT",
@@ -211,7 +211,7 @@ export function getFallbackModels(
       return wrapModelNonStrict(new AzureChatOpenAI({
         azureOpenAIEndpoint: endpoint,
         azureOpenAIApiKey: process.env.AZURE_OPENAI_API_KEY || "",
-        azureOpenAIApiVersion: process.env.AZURE_OPENAI_API_VERSION || "2024-12-01-preview",
+        azureOpenAIApiVersion: process.env.AZURE_OPENAI_API_VERSION || "2025-04-01-preview",
         azureOpenAIApiDeploymentName: fallbackModel,
         model: fallbackModel,
         useResponsesApi: false,

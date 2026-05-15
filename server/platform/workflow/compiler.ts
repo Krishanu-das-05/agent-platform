@@ -166,7 +166,7 @@ ${authorPersona ? `- Author persona: ${authorPersona}` : ""}
   }
 
   private async defaultLLMCall(systemPrompt: string, userPrompt: string): Promise<string> {
-    const model = createModelWithFallbacks("subagent", { modelOverride: "gpt-4.1" });
+    const model = createModelWithFallbacks("subagent", { modelOverride: "gpt-5.4" });
     const messages = [
       new SystemMessage(systemPrompt),
       new HumanMessage(userPrompt),

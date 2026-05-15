@@ -321,17 +321,15 @@ export class AgentRuntime {
       if (result.rowCount === 0) {
         return `${toolCall.name} returned 0 rows. The query may need different filters, date range, or table. Verify your assumptions.`;
       }
-      const dataPreview = typeof result.data === "string"
-        ? result.data.substring(0, 1000)
-        : JSON.stringify(result.data).substring(0, 1000);
-      return `${toolCall.name} returned ${result.rowCount} rows (${result.durationMs}ms). Data: ${dataPreview}`;
+      const fullData = typeof result.data === "string" ? result.data : JSON.stringify(result.data);
+      return `${toolCall.name} returned ${result.rowCount} rows (${result.durationMs}ms). Data: ${fullData}`;
     }
 
     if (result.type === "lookup_result") {
-      return `${toolCall.name} lookup result: ${JSON.stringify(result.data).substring(0, 500)}`;
+      return `${toolCall.name} lookup result: ${JSON.stringify(result.data)}`;
     }
 
-    return `${toolCall.name} completed successfully: ${JSON.stringify(result.data).substring(0, 500)}`;
+    return `${toolCall.name} completed successfully: ${JSON.stringify(result.data)}`;
   }
 
   private async composeResult(startMs: number): Promise<RuntimeResult> {

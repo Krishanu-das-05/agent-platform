@@ -4,6 +4,19 @@ import { query } from "./connection";
 // Schema V2 Setup — Creates tables needed by the new Agent Runtime system
 // ---------------------------------------------------------------------------
 
+async function safeQuery(sql: string, label?: string): Promise<void> {
+  try {
+    await query(sql);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes("must be owner") || msg.includes("already exists")) {
+      if (label) console.log(`[db] Skipping ${label} — already exists (owned by another role)`);
+    } else {
+      throw err;
+    }
+  }
+}
+
 export async function ensureSchemaV2(): Promise<void> {
   const { rows: [{ cnt }] } = await query<{ cnt: number }>(
     `SELECT count(*)::int as cnt FROM information_schema.tables
@@ -19,7 +32,7 @@ export async function ensureSchemaV2(): Promise<void> {
 
   console.log(`[db] Found ${cnt}/7 V2 tables — running schema-v2 setup`);
 
-  await query(`
+  await safeQuery(`
     CREATE TABLE IF NOT EXISTS public.user_personas (
       id SERIAL PRIMARY KEY,
       user_id TEXT NOT NULL,
@@ -27,11 +40,11 @@ export async function ensureSchemaV2(): Promise<void> {
       is_active BOOLEAN NOT NULL DEFAULT true,
       assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
-  `);
-  await query(`CREATE INDEX IF NOT EXISTS idx_user_personas_user_id ON public.user_personas(user_id)`);
-  await query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_user_personas_user_persona ON public.user_personas(user_id, persona_type)`);
+  `, "user_personas");
+  await safeQuery(`CREATE INDEX IF NOT EXISTS idx_user_personas_user_id ON public.user_personas(user_id)`);
+  await safeQuery(`CREATE UNIQUE INDEX IF NOT EXISTS idx_user_personas_user_persona ON public.user_personas(user_id, persona_type)`);
 
-  await query(`
+  await safeQuery(`
     CREATE TABLE IF NOT EXISTS public.runtime_tasks (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       thread_id TEXT NOT NULL,
@@ -53,12 +66,12 @@ export async function ensureSchemaV2(): Promise<void> {
       parent_task_id UUID,
       trigger_name TEXT
     )
-  `);
-  await query(`CREATE INDEX IF NOT EXISTS idx_runtime_tasks_status ON public.runtime_tasks(status)`);
-  await query(`CREATE INDEX IF NOT EXISTS idx_runtime_tasks_user_id ON public.runtime_tasks(user_id)`);
-  await query(`CREATE INDEX IF NOT EXISTS idx_runtime_tasks_thread_id ON public.runtime_tasks(thread_id)`);
+  `, "runtime_tasks");
+  await safeQuery(`CREATE INDEX IF NOT EXISTS idx_runtime_tasks_status ON public.runtime_tasks(status)`);
+  await safeQuery(`CREATE INDEX IF NOT EXISTS idx_runtime_tasks_user_id ON public.runtime_tasks(user_id)`);
+  await safeQuery(`CREATE INDEX IF NOT EXISTS idx_runtime_tasks_thread_id ON public.runtime_tasks(thread_id)`);
 
-  await query(`
+  await safeQuery(`
     CREATE TABLE IF NOT EXISTS public.feature_flags (
       id SERIAL PRIMARY KEY,
       key TEXT NOT NULL UNIQUE,
@@ -66,9 +79,9 @@ export async function ensureSchemaV2(): Promise<void> {
       description TEXT,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
-  `);
+  `, "feature_flags");
 
-  await query(`
+  await safeQuery(`
     CREATE TABLE IF NOT EXISTS public.config_budgets (
       id SERIAL PRIMARY KEY,
       domain TEXT NOT NULL UNIQUE,
@@ -76,9 +89,9 @@ export async function ensureSchemaV2(): Promise<void> {
       current_spend_usd REAL NOT NULL DEFAULT 0.0,
       reset_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
-  `);
+  `, "config_budgets");
 
-  await query(`
+  await safeQuery(`
     CREATE TABLE IF NOT EXISTS public.tool_embeddings (
       id SERIAL PRIMARY KEY,
       tool_name TEXT NOT NULL UNIQUE,
@@ -87,9 +100,9 @@ export async function ensureSchemaV2(): Promise<void> {
       embedding JSONB,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
-  `);
+  `, "tool_embeddings");
 
-  await query(`
+  await safeQuery(`
     CREATE TABLE IF NOT EXISTS public.audit_ledger (
       id SERIAL PRIMARY KEY,
       task_id UUID,
@@ -104,11 +117,11 @@ export async function ensureSchemaV2(): Promise<void> {
       reason TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
-  `);
-  await query(`CREATE INDEX IF NOT EXISTS idx_audit_ledger_task_id ON public.audit_ledger(task_id)`);
-  await query(`CREATE INDEX IF NOT EXISTS idx_audit_ledger_created_at ON public.audit_ledger(created_at)`);
+  `, "audit_ledger");
+  await safeQuery(`CREATE INDEX IF NOT EXISTS idx_audit_ledger_task_id ON public.audit_ledger(task_id)`);
+  await safeQuery(`CREATE INDEX IF NOT EXISTS idx_audit_ledger_created_at ON public.audit_ledger(created_at)`);
 
-  await query(`
+  await safeQuery(`
     CREATE TABLE IF NOT EXISTS public.pending_approvals (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       task_id UUID NOT NULL,
@@ -123,12 +136,11 @@ export async function ensureSchemaV2(): Promise<void> {
       resolved_at TIMESTAMPTZ,
       resolved_by TEXT
     )
-  `);
-  await query(`CREATE INDEX IF NOT EXISTS idx_pending_approvals_status ON public.pending_approvals(status)`);
-  await query(`CREATE INDEX IF NOT EXISTS idx_pending_approvals_task_id ON public.pending_approvals(task_id)`);
+  `, "pending_approvals");
+  await safeQuery(`CREATE INDEX IF NOT EXISTS idx_pending_approvals_status ON public.pending_approvals(status)`);
+  await safeQuery(`CREATE INDEX IF NOT EXISTS idx_pending_approvals_task_id ON public.pending_approvals(task_id)`);
 
-  // --- Skills V2 ---
-  await query(`
+  await safeQuery(`
     CREATE TABLE IF NOT EXISTS public.skills_v2 (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       name TEXT NOT NULL,
@@ -149,14 +161,13 @@ export async function ensureSchemaV2(): Promise<void> {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
-  `);
-  await query(`CREATE INDEX IF NOT EXISTS idx_skills_v2_domain ON public.skills_v2(domain)`);
-  await query(`CREATE INDEX IF NOT EXISTS idx_skills_v2_type ON public.skills_v2(type)`);
-  await query(`CREATE INDEX IF NOT EXISTS idx_skills_v2_created_by ON public.skills_v2(created_by)`);
-  await query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_skills_v2_name_version ON public.skills_v2(name, version)`);
+  `, "skills_v2");
+  await safeQuery(`CREATE INDEX IF NOT EXISTS idx_skills_v2_domain ON public.skills_v2(domain)`);
+  await safeQuery(`CREATE INDEX IF NOT EXISTS idx_skills_v2_type ON public.skills_v2(type)`);
+  await safeQuery(`CREATE INDEX IF NOT EXISTS idx_skills_v2_created_by ON public.skills_v2(created_by)`);
+  await safeQuery(`CREATE UNIQUE INDEX IF NOT EXISTS idx_skills_v2_name_version ON public.skills_v2(name, version)`);
 
-  // --- Insight Vault ---
-  await query(`
+  await safeQuery(`
     CREATE TABLE IF NOT EXISTS public.insight_vault (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       title TEXT NOT NULL,
@@ -182,13 +193,12 @@ export async function ensureSchemaV2(): Promise<void> {
       embedding TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
-  `);
-  await query(`CREATE INDEX IF NOT EXISTS idx_insight_vault_domain ON public.insight_vault(domain)`);
-  await query(`CREATE INDEX IF NOT EXISTS idx_insight_vault_type ON public.insight_vault(insight_type)`);
-  await query(`CREATE INDEX IF NOT EXISTS idx_insight_vault_status ON public.insight_vault(verification_status)`);
+  `, "insight_vault");
+  await safeQuery(`CREATE INDEX IF NOT EXISTS idx_insight_vault_domain ON public.insight_vault(domain)`);
+  await safeQuery(`CREATE INDEX IF NOT EXISTS idx_insight_vault_type ON public.insight_vault(insight_type)`);
+  await safeQuery(`CREATE INDEX IF NOT EXISTS idx_insight_vault_status ON public.insight_vault(verification_status)`);
 
-  // --- Trigger Definitions ---
-  await query(`
+  await safeQuery(`
     CREATE TABLE IF NOT EXISTS public.trigger_definitions (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       name TEXT NOT NULL UNIQUE,
@@ -204,11 +214,10 @@ export async function ensureSchemaV2(): Promise<void> {
       notify_channels JSONB NOT NULL DEFAULT '[]',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
-  `);
-  await query(`CREATE INDEX IF NOT EXISTS idx_trigger_definitions_active ON public.trigger_definitions(is_active)`);
+  `, "trigger_definitions");
+  await safeQuery(`CREATE INDEX IF NOT EXISTS idx_trigger_definitions_active ON public.trigger_definitions(is_active)`);
 
-  // --- Trigger Fire Log ---
-  await query(`
+  await safeQuery(`
     CREATE TABLE IF NOT EXISTS public.trigger_fire_log (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       trigger_id UUID NOT NULL,
@@ -218,12 +227,11 @@ export async function ensureSchemaV2(): Promise<void> {
       task_id UUID,
       status TEXT NOT NULL DEFAULT 'fired'
     )
-  `);
-  await query(`CREATE INDEX IF NOT EXISTS idx_trigger_fire_log_trigger_id ON public.trigger_fire_log(trigger_id)`);
-  await query(`CREATE INDEX IF NOT EXISTS idx_trigger_fire_log_fired_at ON public.trigger_fire_log(fired_at)`);
+  `, "trigger_fire_log");
+  await safeQuery(`CREATE INDEX IF NOT EXISTS idx_trigger_fire_log_trigger_id ON public.trigger_fire_log(trigger_id)`);
+  await safeQuery(`CREATE INDEX IF NOT EXISTS idx_trigger_fire_log_fired_at ON public.trigger_fire_log(fired_at)`);
 
-  // --- Workflows ---
-  await query(`
+  await safeQuery(`
     CREATE TABLE IF NOT EXISTS public.workflows (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       name TEXT NOT NULL,
@@ -240,12 +248,11 @@ export async function ensureSchemaV2(): Promise<void> {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
-  `);
-  await query(`CREATE INDEX IF NOT EXISTS idx_workflows_active ON public.workflows(is_active)`);
-  await query(`CREATE INDEX IF NOT EXISTS idx_workflows_created_by ON public.workflows(created_by_user_id)`);
+  `, "workflows");
+  await safeQuery(`CREATE INDEX IF NOT EXISTS idx_workflows_active ON public.workflows(is_active)`);
+  await safeQuery(`CREATE INDEX IF NOT EXISTS idx_workflows_created_by ON public.workflows(created_by_user_id)`);
 
-  // --- Workflow Runs ---
-  await query(`
+  await safeQuery(`
     CREATE TABLE IF NOT EXISTS public.workflow_runs (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       workflow_id UUID NOT NULL,
@@ -256,12 +263,11 @@ export async function ensureSchemaV2(): Promise<void> {
       result JSONB,
       error TEXT
     )
-  `);
-  await query(`CREATE INDEX IF NOT EXISTS idx_workflow_runs_workflow_id ON public.workflow_runs(workflow_id)`);
-  await query(`CREATE INDEX IF NOT EXISTS idx_workflow_runs_status ON public.workflow_runs(status)`);
+  `, "workflow_runs");
+  await safeQuery(`CREATE INDEX IF NOT EXISTS idx_workflow_runs_workflow_id ON public.workflow_runs(workflow_id)`);
+  await safeQuery(`CREATE INDEX IF NOT EXISTS idx_workflow_runs_status ON public.workflow_runs(status)`);
 
-  // --- Notification Log ---
-  await query(`
+  await safeQuery(`
     CREATE TABLE IF NOT EXISTS public.notification_log (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       event_type TEXT NOT NULL,
@@ -274,10 +280,9 @@ export async function ensureSchemaV2(): Promise<void> {
       delivered_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       acknowledged BOOLEAN NOT NULL DEFAULT false
     )
-  `);
+  `, "notification_log");
 
-  // --- Boards ---
-  await query(`
+  await safeQuery(`
     CREATE TABLE IF NOT EXISTS public.boards (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
@@ -288,10 +293,9 @@ export async function ensureSchemaV2(): Promise<void> {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
-  `);
+  `, "boards");
 
-  // Seed default feature flags
-  await query(`
+  await safeQuery(`
     INSERT INTO feature_flags (key, value, description)
     VALUES
       ('USE_NEW_RUNTIME', 'true', 'Enable new agent runtime system'),
@@ -300,7 +304,7 @@ export async function ensureSchemaV2(): Promise<void> {
       ('WORKFLOW_BUILDER_ENABLED', 'true', 'Enable workflow builder UI'),
       ('INSIGHT_VAULT_ENABLED', 'true', 'Enable L4 insight vault')
     ON CONFLICT (key) DO NOTHING
-  `);
+  `, "feature_flags seed");
 
   await ensureFeatureFlagsEnabled();
 

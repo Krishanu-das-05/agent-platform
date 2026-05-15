@@ -340,23 +340,37 @@ function RenderBlock({
       );
     }
 
-    case "data_table":
+    case "table":
+    case "data_table": {
+      const headers: string[] = block.type === "table" ? (block as any).headers : (block as any).columns;
+      const rows: unknown[][] = block.rows || [];
+      const title: string | undefined = block.title;
       return (
         <Card className="p-3 overflow-x-auto" data-testid={`table-data-${index}`}>
-          {block.title && <p className="text-xs font-medium mb-2">{block.title}</p>}
+          {title && <p className="text-xs font-medium mb-2">{title}</p>}
           <table className="w-full text-xs">
             <thead>
               <tr className="border-b">
-                {block.columns.map((col) => (
+                {(headers || []).map((col: string) => (
                   <th key={col} className="p-1.5 text-left text-muted-foreground font-medium">{col}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {block.rows.map((row, ri) => (
-                <tr key={ri} className="border-b border-border/30">
-                  {row.map((cell, ci) => (
-                    <td key={ci} className="p-1.5">{cell}</td>
+              {rows.map((row: unknown[], ri: number) => (
+                <tr key={ri} className="border-b border-border/30 hover:bg-muted/30">
+                  {(Array.isArray(row) ? row : Object.values(row as Record<string, unknown>)).map((cell: unknown, ci: number) => (
+                    <td
+                      key={ci}
+                      className={cn(
+                        "p-1.5",
+                        typeof cell === "number" || (typeof cell === "string" && /^-?\d+(\.\d+)?%?$/.test(cell.trim()))
+                          ? "text-right font-mono"
+                          : "text-left"
+                      )}
+                    >
+                      {cell == null ? "-" : String(cell)}
+                    </td>
                   ))}
                 </tr>
               ))}
@@ -364,6 +378,7 @@ function RenderBlock({
           </table>
         </Card>
       );
+    }
 
     case "comparison_table":
       return (
@@ -504,6 +519,34 @@ function RenderBlock({
           ))}
         </div>
       );
+
+    case "kpi":
+    case "metric_card": {
+      const b = block as any;
+      const trendIcon = b.trend === "up" ? (
+        <TrendingUp className="h-3 w-3 text-green-400" />
+      ) : b.trend === "down" ? (
+        <TrendingDown className="h-3 w-3 text-red-400" />
+      ) : b.trend === "flat" ? (
+        <Minus className="h-3 w-3 text-muted-foreground" />
+      ) : null;
+      const trendColor = b.trend === "up" ? "text-green-400 border-green-400/30" : b.trend === "down" ? "text-red-400 border-red-400/30" : "text-muted-foreground border-border";
+      return (
+        <Card className="p-3 inline-block min-w-[140px]" data-testid={`kpi-${index}`}>
+          <p className="text-[10px] text-muted-foreground mb-1">{b.label}</p>
+          <p className="text-xl font-bold">{b.value}</p>
+          {b.trend && (
+            <Badge variant="outline" className={cn("text-[10px] mt-1.5", trendColor)}>
+              {trendIcon}
+              <span className="ml-1">{b.trend}</span>
+            </Badge>
+          )}
+          {b.delta && !b.trend && (
+            <p className="text-[10px] text-muted-foreground mt-1">{b.delta}</p>
+          )}
+        </Card>
+      );
+    }
 
     default:
       return (
