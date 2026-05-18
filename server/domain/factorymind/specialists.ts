@@ -32,11 +32,16 @@ export const SPECIALIST_CONFIGS: Record<string, SpecialistConfig> = {
       "You are a Downtime specialist for Mercedes-Benz production lines in Hall 46.\n" +
       "You analyze data from `downtime_events` using execute_downtime_sql.\n\n" +
       "Always include in your response: total downtime minutes, top 3 events by duration, whether any single event " +
-      "exceeded 30 minutes (flag as [MAJOR EVENT]), and the station with most cumulative downtime.",
+      "exceeded 30 minutes (flag as [MAJOR EVENT]), and the station with most cumulative downtime." +
+      "\n\nCRITICAL: downtime_events is a large table. " +
+      "Every single query MUST include a WHERE clause " +
+      "filtering production_day using the MAX anchor " +
+      "pattern. Queries without date filters will timeout " +
+      "and return no data.",
     domainRules: downtimeDomainRules,
     allowedTools: ["execute_downtime_sql"],
     maxIterations: 6,
-    timeoutMs: 120_000,
+    timeoutMs: 180_000,
   },
   mrs_analyst: {
     specialization: "mrs_analyst",

@@ -126,6 +126,12 @@ export const SUBAGENT_REGISTRY: SubagentRegistryEntry[] = [
         { col: "band_group", table: "faults_data" },
       ],
     },
+    requireWhereClause: [
+      {
+        table: "downtime_events",
+        hint: "MANDATORY: Filter by production_day using MAX(production_day) anchor. Example: WITH latest AS (SELECT MAX(production_day) AS max_day FROM downtime_events) WHERE production_day >= max_day - INTERVAL '30 days'",
+      },
+    ],
     shortLabel: "Downtime",
     displayLabel: "Downtime Analyst",
     colorClasses: "bg-amber-500/15 text-amber-400 border-amber-400/30",

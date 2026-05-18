@@ -135,7 +135,32 @@ Your responsibilities:
 - Shift-level and station-level KPI comparisons
 - 7-day trailing baseline computation for context`;
 
-export const downtimeDomainRules = `## Downtime-Specific Rules
+export const downtimeDomainRules = `### MANDATORY: Date filter required on every query
+downtime_events is a large table. Every query MUST include a date filter on production_day or it will timeout. No exceptions.
+
+Pattern for "this month" (always use this):
+\`\`\`sql
+WITH latest AS (
+  SELECT DATE_TRUNC('month', MAX(production_day)) AS month_start
+  FROM downtime_events
+)
+SELECT ... FROM downtime_events, latest
+WHERE production_day >= month_start
+\`\`\`
+
+Pattern for "last 7 days":
+\`\`\`sql
+WITH latest AS (
+  SELECT MAX(production_day) AS max_day
+  FROM downtime_events
+)
+SELECT ... FROM downtime_events, latest
+WHERE production_day >= max_day - INTERVAL '7 days'
+\`\`\`
+
+NEVER query downtime_events without WHERE on production_day. NEVER use WHERE TRUE.
+
+## Downtime-Specific Rules
 
 ### Key Columns (downtime_events)
 - downtime_id (TEXT), plant, shop, department, area, kpi_name — organizational context

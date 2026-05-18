@@ -17,6 +17,29 @@ async function safeQuery(sql: string, label?: string): Promise<void> {
   }
 }
 
+async function ensureChatMessagesTable(): Promise<void> {
+  try {
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.chat_messages (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        thread_id TEXT NOT NULL,
+        user_id TEXT NOT NULL DEFAULT 'anonymous',
+        role TEXT NOT NULL,
+        content TEXT NOT NULL,
+        blocks JSONB,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await query(`
+      CREATE INDEX IF NOT EXISTS chat_messages_thread_idx
+      ON public.chat_messages(thread_id, created_at)
+    `);
+    console.log("[db] chat_messages table ready");
+  } catch (err) {
+    console.warn("[db] Non-fatal: chat_messages setup:", err instanceof Error ? err.message : err);
+  }
+}
+
 export async function ensureSchemaV2(): Promise<void> {
   const { rows: [{ cnt }] } = await query<{ cnt: number }>(
     `SELECT count(*)::int as cnt FROM information_schema.tables
@@ -27,6 +50,7 @@ export async function ensureSchemaV2(): Promise<void> {
   if (cnt >= 7) {
     console.log("[db] Schema V2 tables exist — skipping setup");
     await ensureFeatureFlagsEnabled();
+    await ensureChatMessagesTable();
     return;
   }
 
@@ -320,6 +344,7 @@ export async function ensureSchemaV2(): Promise<void> {
   `, "feature_flags seed");
 
   await ensureFeatureFlagsEnabled();
+  await ensureChatMessagesTable();
 
   console.log("[db] Schema V2 setup complete");
 }
