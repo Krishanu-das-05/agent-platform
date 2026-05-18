@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus, Loader2, Workflow, Sparkles } from "lucide-react";
+import { Plus, Loader2, Workflow, Sparkles, PenTool } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { WorkflowCard, type WorkflowData } from "@/components/workflows/workflow-card";
 import { WorkflowForm, type WorkflowDefinition } from "@/components/workflows/workflow-form";
 import { WorkflowRunsList, type WorkflowRun } from "@/components/workflows/workflow-runs-list";
+import { WorkflowCanvas, type CanvasWorkflowData } from "@/components/workflows/workflow-canvas";
 
 interface CompileResult {
   definition: {
@@ -71,6 +72,7 @@ export function WorkflowsView() {
   const queryClient = useQueryClient();
   const [showForm, setShowForm] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [canvasMode, setCanvasMode] = useState<{ name: string; isActive: boolean; canvas: CanvasWorkflowData | null; workflowId?: string } | null>(null);
   const [compileText, setCompileText] = useState("");
   const [compileResult, setCompileResult] = useState<CompileResult | null>(null);
   const [compileError, setCompileError] = useState<string | null>(null);
@@ -181,6 +183,60 @@ export function WorkflowsView() {
     },
   });
 
+  const handleCanvasSave = async (name: string, isActive: boolean, canvas: CanvasWorkflowData) => {
+    const triggerNode = canvas.nodes.find((n) => n.data.nodeCategory === "trigger");
+    const agentNode = canvas.nodes.find((n) => n.data.nodeCategory === "agent");
+
+    const definition: WorkflowDefinition = {
+      trigger: {
+        type: triggerNode?.data.nodeSubtype === "schedule_trigger" ? "schedule"
+          : triggerNode?.data.nodeSubtype === "threshold_trigger" ? "metric_threshold"
+          : "manual",
+        ...(triggerNode?.data.nodeSubtype === "schedule_trigger" && { schedule: triggerNode.data.config.cron as string }),
+        ...(triggerNode?.data.nodeSubtype === "threshold_trigger" && {
+          metric: triggerNode.data.config.metric as string,
+          operator: (triggerNode.data.config.operator as string)?.includes("<") ? "lt" as const : "gt" as const,
+          threshold: triggerNode.data.config.threshold as number,
+        }),
+      },
+      action: {
+        type: "run_investigation",
+        objective: (agentNode?.data.config.goal as string) || name,
+        agentId: agentNode?.data.nodeSubtype || "orchestrator",
+      },
+    };
+
+    const body = { name, description: name, icon: "bot", definition, canvas };
+
+    if (canvasMode?.workflowId) {
+      await fetch(`/api/workflows/${canvasMode.workflowId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    } else {
+      await fetch("/api/workflows", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    }
+    queryClient.invalidateQueries({ queryKey: ["/api/workflows"] });
+    setCanvasMode(null);
+  };
+
+  if (canvasMode) {
+    return (
+      <WorkflowCanvas
+        workflowName={canvasMode.name}
+        isActive={canvasMode.isActive}
+        initialCanvas={canvasMode.canvas}
+        onSave={handleCanvasSave}
+        onBack={() => setCanvasMode(null)}
+      />
+    );
+  }
+
   return (
     <div className="h-full flex">
       {/* Left panel: workflow list */}
@@ -192,10 +248,16 @@ export function WorkflowsView() {
               Create automated triggers that run agent investigations
             </p>
           </div>
-          <Button size="sm" className="gap-1.5" onClick={() => setShowForm(true)}>
-            <Plus className="h-3.5 w-3.5" />
-            New Workflow
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setCanvasMode({ name: "New Workflow", isActive: false, canvas: null })}>
+              <PenTool className="h-3.5 w-3.5" />
+              Canvas
+            </Button>
+            <Button size="sm" className="gap-1.5" onClick={() => setShowForm(true)}>
+              <Plus className="h-3.5 w-3.5" />
+              New Workflow
+            </Button>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto p-6">

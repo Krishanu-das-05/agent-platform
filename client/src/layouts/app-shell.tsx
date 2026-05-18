@@ -9,6 +9,7 @@ import { MissionControlView } from "@/views/mission-control-view";
 import type { ViewMode, Board } from "@shared/board-types";
 import type { DeepResponseBlock } from "@shared/schema";
 import type { AgentMessage } from "@/hooks/use-agent-runtime";
+import type { ChatMode } from "@/components/chat/mode-selector";
 import {
   getBoards,
   getBoard,
@@ -33,6 +34,23 @@ export function AppShell() {
       return id;
     })()
   );
+  const [chatMode, setChatMode] = useState<ChatMode>(
+    () => (localStorage.getItem("fm_chat_mode") as ChatMode) || "agent"
+  );
+  const [activeWorkflowId, setActiveWorkflowId] = useState<string | null>(
+    () => localStorage.getItem("fm_active_workflow") || null
+  );
+
+  const handleChatModeChange = useCallback((mode: ChatMode) => {
+    setChatMode(mode);
+    localStorage.setItem("fm_chat_mode", mode);
+  }, []);
+
+  const handleWorkflowIdChange = useCallback((id: string | null) => {
+    setActiveWorkflowId(id);
+    if (id) localStorage.setItem("fm_active_workflow", id);
+    else localStorage.removeItem("fm_active_workflow");
+  }, []);
 
   const [historyIndicator, setHistoryIndicator] = useState<string | null>(null);
 
@@ -182,6 +200,10 @@ export function AppShell() {
             setMessages={setChatMessages}
             threadId={chatThreadId}
             historyIndicator={historyIndicator}
+            chatMode={chatMode}
+            onChatModeChange={handleChatModeChange}
+            activeWorkflowId={activeWorkflowId}
+            onWorkflowIdChange={handleWorkflowIdChange}
           />
         </div>
         <div className="h-full" style={{ display: currentView === "board" ? "block" : "none" }}>

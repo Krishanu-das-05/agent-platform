@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { MessageBubble } from "@/components/chat/message-bubble";
 import { AgentStatus } from "@/components/chat/agent-status";
+import { ModeSelector, type ChatMode } from "@/components/chat/mode-selector";
 import { useAgentRuntime, type AgentMessage } from "@/hooks/use-agent-runtime";
 import type { DeepResponseBlock } from "@shared/schema";
 
@@ -13,6 +14,10 @@ interface ChatViewProps {
   setMessages: Dispatch<SetStateAction<AgentMessage[]>>;
   threadId: string;
   historyIndicator?: string | null;
+  chatMode: ChatMode;
+  onChatModeChange: (mode: ChatMode) => void;
+  activeWorkflowId: string | null;
+  onWorkflowIdChange: (id: string | null) => void;
 }
 
 function persistMessage(threadId: string, role: string, content: string, blocks?: unknown) {
@@ -25,7 +30,7 @@ function persistMessage(threadId: string, role: string, content: string, blocks?
   } catch {}
 }
 
-export function ChatView({ onPinBlock, messages, setMessages, threadId, historyIndicator }: ChatViewProps) {
+export function ChatView({ onPinBlock, messages, setMessages, threadId, historyIndicator, chatMode, onChatModeChange, activeWorkflowId, onWorkflowIdChange }: ChatViewProps) {
   const [input, setInput] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -60,10 +65,10 @@ export function ChatView({ onPinBlock, messages, setMessages, threadId, historyI
       if (!text || isRunning) return;
       lastQueryRef.current = text;
       setInput("");
-      sendTask(text);
+      sendTask(text, "conversational_query", chatMode, activeWorkflowId);
       persistMessage(threadId, "user", text);
     },
-    [input, isRunning, sendTask, threadId]
+    [input, isRunning, sendTask, threadId, chatMode, activeWorkflowId]
   );
 
   const handleKeyDown = useCallback(
@@ -185,6 +190,12 @@ export function ChatView({ onPinBlock, messages, setMessages, threadId, historyI
       {/* Input area */}
       <div className="shrink-0 border-t border-border bg-background px-4 md:px-8 lg:px-16 xl:px-32 py-3">
         <div className="max-w-3xl mx-auto">
+          <ModeSelector
+            mode={chatMode}
+            onModeChange={onChatModeChange}
+            workflowId={activeWorkflowId}
+            onWorkflowChange={onWorkflowIdChange}
+          />
           <form onSubmit={handleSubmit} className="relative">
             <div className="flex items-end gap-2">
               <Button

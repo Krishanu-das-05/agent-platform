@@ -86,7 +86,7 @@ export function useAgentRuntime(options: UseAgentRuntimeOptions = {}) {
   }, [messages]);
 
   const connectAndSend = useCallback(
-    (objective: string, taskType: string, history: Array<{ role: string; content: string }>) => {
+    (objective: string, taskType: string, history: Array<{ role: string; content: string }>, mode?: string, workflowId?: string | null) => {
       cleanup();
       reconnectAttemptRef.current = 0;
       pendingTaskRef.current = { objective, taskType, history };
@@ -110,6 +110,8 @@ export function useAgentRuntime(options: UseAgentRuntimeOptions = {}) {
             taskType,
             modelPreset: "standard",
             history,
+            mode: mode || "agent",
+            workflowId: workflowId || undefined,
             userContext: {
               selectedDay: null,
               selectedStation: null,
@@ -185,7 +187,7 @@ export function useAgentRuntime(options: UseAgentRuntimeOptions = {}) {
   );
 
   const sendTask = useCallback(
-    (objective: string, taskType: string = "conversational_query") => {
+    (objective: string, taskType: string = "conversational_query", mode?: string, workflowId?: string | null) => {
       const userMsg: AgentMessage = {
         id: uuidv4(),
         role: "user",
@@ -207,9 +209,9 @@ export function useAgentRuntime(options: UseAgentRuntimeOptions = {}) {
       });
 
       const history = buildHistory();
-      connectAndSend(objective, taskType, history);
+      connectAndSend(objective, taskType, history, mode, workflowId);
     },
-    [connectAndSend, buildHistory]
+    [connectAndSend, buildHistory, setMessages]
   );
 
   const handleMessage = useCallback((msg: { type: string; data: any }) => {
@@ -311,6 +313,10 @@ export function useAgentRuntime(options: UseAgentRuntimeOptions = {}) {
             elapsed: event.elapsed as number,
           },
         }));
+        break;
+
+      case "workflow_executing":
+        setTaskState((s) => ({ ...s, plan: `Running workflow: ${event.name}` }));
         break;
     }
   }, []);

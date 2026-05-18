@@ -171,7 +171,7 @@ export interface SubagentResult {
 // ---------------------------------------------------------------------------
 
 export type ClientMessage =
-  | { type: "start_task"; threadId: string; objective: string; taskType: TaskType; userContext: UserContext; modelPreset: ModelPreset }
+  | { type: "start_task"; threadId: string; objective: string; taskType: TaskType; userContext: UserContext; modelPreset: ModelPreset; mode?: "agent" | "workflow" | "hybrid"; workflowId?: string }
   | { type: "approve_action"; taskId: string; approvalId: string; decision: "approve" | "reject" | "modify"; modification?: string }
   | { type: "pause_task"; taskId: string }
   | { type: "cancel_task"; taskId: string }

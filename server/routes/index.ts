@@ -254,6 +254,102 @@ export async function registerRoutes(
     res.json(connectors);
   });
 
+  app.get("/api/connectors/test", async (req: Request, res: Response) => {
+    try {
+      const serverUrl = req.query.url as string;
+      const apiKey = req.query.apiKey as string | undefined;
+      if (!serverUrl) {
+        return res.status(400).json({ error: "url query parameter is required" });
+      }
+
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+      };
+      if (apiKey) headers["Authorization"] = `Bearer ${apiKey}`;
+
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+
+      const rpcRes = await fetch(serverUrl, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ jsonrpc: "2.0", id: "test", method: "tools/list", params: {} }),
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+
+      if (!rpcRes.ok) {
+        return res.json({ ok: false, error: `HTTP ${rpcRes.status}` });
+      }
+      const json = await rpcRes.json() as any;
+      if (json.error) {
+        return res.json({ ok: false, error: json.error.message || "RPC error" });
+      }
+      const tools = Array.isArray(json.result?.tools) ? json.result.tools : [];
+      res.json({ ok: true, tools });
+    } catch (err) {
+      const msg = err instanceof Error && err.name === "AbortError"
+        ? "Connection timed out (5s)"
+        : err instanceof Error ? err.message : "Connection failed";
+      res.json({ ok: false, error: msg });
+    }
+  });
+
+  app.post("/api/connectors/register", async (req: Request, res: Response) => {
+    try {
+      const { id, name, serverUrl, apiKey } = req.body;
+      if (!id || !name || !serverUrl) {
+        return res.status(400).json({ error: "id, name, and serverUrl are required" });
+      }
+      if (connectorRegistry.has(id)) {
+        return res.status(409).json({ error: `Connector "${id}" already registered` });
+      }
+
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+      };
+      if (apiKey) headers["Authorization"] = `Bearer ${apiKey}`;
+
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+
+      const rpcRes = await fetch(serverUrl, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ jsonrpc: "2.0", id: "discover", method: "tools/list", params: {} }),
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+
+      if (!rpcRes.ok) {
+        return res.status(502).json({ error: `MCP server returned HTTP ${rpcRes.status}` });
+      }
+      const json = await rpcRes.json() as any;
+      if (json.error) {
+        return res.status(502).json({ error: json.error.message || "MCP RPC error" });
+      }
+      const tools = Array.isArray(json.result?.tools) ? json.result.tools : [];
+      const toolNames = tools.map((t: any) => t.name as string);
+
+      connectorRegistry.register({
+        id,
+        type: "mcp",
+        name,
+        description: `MCP server: ${name}`,
+        config: { type: "mcp", serverUrl, serverName: name, toolNames, apiKey },
+      });
+
+      res.json({ success: true, id, toolCount: toolNames.length, tools: toolNames });
+    } catch (err) {
+      const msg = err instanceof Error && err.name === "AbortError"
+        ? "MCP server timed out (5s)"
+        : err instanceof Error ? err.message : "Registration failed";
+      res.status(500).json({ error: msg });
+    }
+  });
+
   // --- Existing routes ---
   registerCopilotWs(httpServer);
   registerCopilotRoutes(app);

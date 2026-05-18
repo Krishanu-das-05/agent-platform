@@ -12,6 +12,7 @@ import { createGovernanceGate } from "../governance/gate";
 import { getTaskConfig } from "./task-config";
 import { setDelegationContext } from "../agents/tools/delegate-tools";
 import { classifyAgent } from "../domain/factorymind/agent-classifier";
+import { triggerWorkflowRun, waitForWorkflowRun } from "./workflow-bridge";
 
 // ---------------------------------------------------------------------------
 // Agent Runtime WebSocket — /api/agent/ws
@@ -95,10 +96,16 @@ async function handleStartTask(
   userId: string
 ): Promise<string | null> {
   const { threadId, objective, taskType, userContext, modelPreset = "standard" } = msg;
+  const mode = (msg as any).mode || "agent";
+  const workflowId = (msg as any).workflowId as string | undefined;
 
   if (!threadId || !objective) {
     safeSend(ws, "error", { error: "threadId and objective are required" });
     return null;
+  }
+
+  if (mode === "workflow" && workflowId) {
+    return handleWorkflowMode(ws, workflowId, objective);
   }
 
   if (detectAuthProvider() !== "none") {
@@ -157,6 +164,19 @@ async function handleStartTask(
     setDelegationContext({ userId, threadId, parentTaskId: taskId });
   }
 
+  // Hybrid mode: inject run_workflow tool context into the objective
+  if (mode === "hybrid" && workflowId) {
+    const wfName = await getWorkflowName(workflowId);
+    if (wfName) {
+      runtime.getEventEmitter().onEvent(() => {});
+      llm.setMemoryContext(
+        `\n\nYou have access to a workflow named "${wfName}" (id: ${workflowId}). ` +
+        `If relevant data could be obtained by running this workflow, mention it in your analysis. ` +
+        `The workflow is available as additional context for this investigation.`
+      );
+    }
+  }
+
   safeSend(ws, "task_accepted", { taskId, agentId });
 
   const emitter = runtime.getEventEmitter();
@@ -213,6 +233,39 @@ function handleCancel(ws: WebSocket, taskId: string): void {
   runtime.cancel();
   activeTasks.delete(taskId);
   safeSend(ws, "task_cancelled", { taskId });
+}
+
+async function handleWorkflowMode(ws: WebSocket, workflowId: string, objective: string): Promise<string | null> {
+  try {
+    safeSend(ws, "task_accepted", { taskId: `wf_${workflowId}`, agentId: "workflow" });
+    safeSend(ws, "runtime_event", { type: "workflow_executing", workflowId, name: objective });
+
+    const runResult = await triggerWorkflowRun(workflowId, { source: "chat_workflow_mode" });
+    const result = await waitForWorkflowRun(runResult.runId, 120_000);
+
+    safeSend(ws, "task_complete", {
+      taskId: `wf_${workflowId}`,
+      status: result.status === "completed" ? "done" : "failed",
+      summary: result.summary || "Workflow completed.",
+      blocks: result.blocks ?? null,
+      confidence: 1,
+      totalIterations: 1,
+      durationMs: result.durationMs ?? 0,
+      findings: [],
+    });
+  } catch (err) {
+    safeSend(ws, "task_error", { taskId: `wf_${workflowId}`, error: err instanceof Error ? err.message : "Workflow failed" });
+  }
+  return null;
+}
+
+async function getWorkflowName(workflowId: string): Promise<string | null> {
+  try {
+    const result = await dbQuery<{ name: string }>(`SELECT name FROM workflows WHERE id = $1`, [workflowId]);
+    return result.rows[0]?.name ?? null;
+  } catch {
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------------------
