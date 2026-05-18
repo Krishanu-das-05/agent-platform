@@ -1,32 +1,57 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, type Dispatch, type SetStateAction } from "react";
 import { Send, Square, Plus, RotateCw, CheckCircle2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { MessageBubble } from "@/components/chat/message-bubble";
 import { AgentStatus } from "@/components/chat/agent-status";
-import { useAgentRuntime } from "@/hooks/use-agent-runtime";
+import { useAgentRuntime, type AgentMessage } from "@/hooks/use-agent-runtime";
 import type { DeepResponseBlock } from "@shared/schema";
 
 interface ChatViewProps {
   onPinBlock?: (block: DeepResponseBlock) => void;
+  messages: AgentMessage[];
+  setMessages: Dispatch<SetStateAction<AgentMessage[]>>;
+  threadId: string;
+  historyIndicator?: string | null;
 }
 
-export function ChatView({ onPinBlock }: ChatViewProps) {
+function persistMessage(threadId: string, role: string, content: string, blocks?: unknown) {
+  try {
+    fetch("/api/chat/history", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ threadId, role, content, blocks: blocks ?? null }),
+    }).catch(() => {});
+  } catch {}
+}
+
+export function ChatView({ onPinBlock, messages, setMessages, threadId, historyIndicator }: ChatViewProps) {
   const [input, setInput] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const lastQueryRef = useRef<string>("");
 
-  const { messages, taskState, sendTask, cancelTask, clearMessages, approveAction, acceptCheckpoint } =
-    useAgentRuntime();
+  const { taskState, sendTask, cancelTask, clearMessages, approveAction, acceptCheckpoint } =
+    useAgentRuntime({ externalMessages: messages, setExternalMessages: setMessages, threadId });
 
   const isRunning = taskState.status === "running" || taskState.status === "waiting_approval";
+
+  const lastPersistedIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [messages, taskState]);
+
+  useEffect(() => {
+    if (messages.length === 0) return;
+    const last = messages[messages.length - 1];
+    if (last.role === "assistant" && last.status === "complete" && last.id !== lastPersistedIdRef.current) {
+      lastPersistedIdRef.current = last.id;
+      persistMessage(threadId, "assistant", last.content, last.blocks);
+    }
+  }, [messages, threadId]);
 
   const handleSubmit = useCallback(
     (e?: React.FormEvent) => {
@@ -36,8 +61,9 @@ export function ChatView({ onPinBlock }: ChatViewProps) {
       lastQueryRef.current = text;
       setInput("");
       sendTask(text);
+      persistMessage(threadId, "user", text);
     },
-    [input, isRunning, sendTask]
+    [input, isRunning, sendTask, threadId]
   );
 
   const handleKeyDown = useCallback(
@@ -83,6 +109,9 @@ export function ChatView({ onPinBlock }: ChatViewProps) {
           <EmptyState onSuggestionClick={handleSuggestionClick} />
         ) : (
           <div className="max-w-3xl mx-auto py-6 space-y-1">
+            {historyIndicator && (
+              <p className="text-center text-[11px] text-muted-foreground/60 pb-3">{historyIndicator}</p>
+            )}
             {messages.map((msg) => (
               <div key={msg.id}>
                 <MessageBubble

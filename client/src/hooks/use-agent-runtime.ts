@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { v4 as uuidv4 } from "uuid";
 import type { DeepResponseBlock } from "@shared/schema";
 
@@ -41,15 +41,20 @@ export interface AgentTaskState {
 interface UseAgentRuntimeOptions {
   userId?: string;
   onEvent?: (event: RuntimeEventData) => void;
+  externalMessages?: AgentMessage[];
+  setExternalMessages?: Dispatch<SetStateAction<AgentMessage[]>>;
+  threadId?: string;
 }
 
 const MAX_RECONNECT_ATTEMPTS = 3;
 const BASE_BACKOFF_MS = 1000;
 
 export function useAgentRuntime(options: UseAgentRuntimeOptions = {}) {
-  const { userId = "local-user", onEvent } = options;
+  const { userId = "local-user", onEvent, externalMessages, setExternalMessages, threadId: externalThreadId } = options;
   const wsRef = useRef<WebSocket | null>(null);
-  const [messages, setMessages] = useState<AgentMessage[]>([]);
+  const [internalMessages, setInternalMessages] = useState<AgentMessage[]>([]);
+  const messages = externalMessages ?? internalMessages;
+  const setMessages = setExternalMessages ?? setInternalMessages;
   const [taskState, setTaskState] = useState<AgentTaskState>({
     taskId: null,
     agentId: null,
@@ -86,7 +91,7 @@ export function useAgentRuntime(options: UseAgentRuntimeOptions = {}) {
       reconnectAttemptRef.current = 0;
       pendingTaskRef.current = { objective, taskType, history };
 
-      const threadId = uuidv4();
+      const threadId = externalThreadId || uuidv4();
       const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
       const ws = new WebSocket(
         `${protocol}//${window.location.host}/api/agent/ws`,
@@ -380,7 +385,9 @@ export function useAgentRuntime(options: UseAgentRuntimeOptions = {}) {
       subagents: [],
       checkpointOffer: null,
     });
-  }, []);
+    const newId = crypto.randomUUID();
+    localStorage.setItem("fm_thread_id", newId);
+  }, [setMessages]);
 
   return {
     messages,

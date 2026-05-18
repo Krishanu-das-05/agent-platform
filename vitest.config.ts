@@ -5,6 +5,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@shared": path.resolve(import.meta.dirname, "shared"),
+      "@": path.resolve(import.meta.dirname, "client", "src"),
     },
   },
   test: {
@@ -13,6 +14,7 @@ export default defineConfig({
     include: [
       "server/**/__tests__/**/*.test.ts",
       "tests/**/*.test.ts",
+      "client/src/**/__tests__/**/*.test.ts",
     ],
     exclude: [
       "node_modules",

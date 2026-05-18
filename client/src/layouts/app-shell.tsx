@@ -8,6 +8,7 @@ import { SkillsView } from "@/views/skills-view";
 import { MissionControlView } from "@/views/mission-control-view";
 import type { ViewMode, Board } from "@shared/board-types";
 import type { DeepResponseBlock } from "@shared/schema";
+import type { AgentMessage } from "@/hooks/use-agent-runtime";
 import {
   getBoards,
   getBoard,
@@ -23,10 +24,53 @@ export function AppShell() {
   const [selectedBoardId, setSelectedBoardId] = useState<string | null>(null);
   const [boards, setBoards] = useState<Board[]>(getBoards);
   const [currentBoard, setCurrentBoard] = useState<Board | null>(null);
+  const [chatMessages, setChatMessages] = useState<AgentMessage[]>([]);
+  const [chatThreadId] = useState(() =>
+    localStorage.getItem("fm_thread_id") ??
+    (() => {
+      const id = crypto.randomUUID();
+      localStorage.setItem("fm_thread_id", id);
+      return id;
+    })()
+  );
+
+  const [historyIndicator, setHistoryIndicator] = useState<string | null>(null);
 
   useEffect(() => {
     syncBoards().then(() => setBoards(getBoards())).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    fetch(`/api/chat/history?threadId=${encodeURIComponent(chatThreadId)}&limit=30`, { signal: controller.signal })
+      .then((res) => res.ok ? res.json() : [])
+      .then((data: Array<{ id: string; role: string; content: string; blocks: unknown; createdAt: string }>) => {
+        if (data.length > 0) {
+          const restored: AgentMessage[] = data.map((m) => ({
+            id: m.id,
+            role: m.role as "user" | "assistant",
+            content: m.content,
+            blocks: m.blocks as any,
+            timestamp: new Date(m.createdAt),
+            status: "complete" as const,
+          }));
+          setChatMessages(restored);
+          const lastTime = new Date(data[data.length - 1].createdAt);
+          const minutesAgo = Math.round((Date.now() - lastTime.getTime()) / 60000);
+          if (minutesAgo > 5) {
+            const label = minutesAgo < 60
+              ? `${minutesAgo} minutes ago`
+              : minutesAgo < 1440
+                ? `${Math.round(minutesAgo / 60)} hours ago`
+                : `${Math.round(minutesAgo / 1440)} days ago`;
+            setHistoryIndicator(`Continuing from ${label}`);
+          }
+        }
+      })
+      .catch(() => {})
+      .finally(() => clearTimeout(timeout));
+  }, [chatThreadId]);
 
   const { data: inboxCount = 0 } = useQuery<number>({
     queryKey: ["/api/inbox/count"],
@@ -131,13 +175,27 @@ export function AppShell() {
       />
 
       <main className="flex-1 overflow-hidden">
-        {currentView === "chat" && <ChatView onPinBlock={handlePinBlock} />}
-        {currentView === "board" && (
+        <div className="h-full" style={{ display: currentView === "chat" ? "block" : "none" }}>
+          <ChatView
+            onPinBlock={handlePinBlock}
+            messages={chatMessages}
+            setMessages={setChatMessages}
+            threadId={chatThreadId}
+            historyIndicator={historyIndicator}
+          />
+        </div>
+        <div className="h-full" style={{ display: currentView === "board" ? "block" : "none" }}>
           <BoardView board={currentBoard} onUpdateBoard={handleUpdateBoard} />
-        )}
-        {currentView === "inbox" && <InboxView />}
-        {currentView === "workflows" && <WorkflowsView />}
-        {currentView === "skills" && <SkillsView />}
+        </div>
+        <div className="h-full" style={{ display: currentView === "inbox" ? "block" : "none" }}>
+          <InboxView />
+        </div>
+        <div className="h-full" style={{ display: currentView === "workflows" ? "block" : "none" }}>
+          <WorkflowsView />
+        </div>
+        <div className="h-full" style={{ display: currentView === "skills" ? "block" : "none" }}>
+          <SkillsView />
+        </div>
         {currentView === "mission-control" && <MissionControlView />}
       </main>
     </div>

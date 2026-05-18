@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { formatValue, formatColumnHeader } from "@/lib/format-value";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -352,26 +353,30 @@ function RenderBlock({
             <thead>
               <tr className="border-b">
                 {(headers || []).map((col: string) => (
-                  <th key={col} className="p-1.5 text-left text-muted-foreground font-medium">{col}</th>
+                  <th key={col} className="p-1.5 text-left text-muted-foreground font-medium">{formatColumnHeader(col)}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {rows.map((row: unknown[], ri: number) => (
                 <tr key={ri} className="border-b border-border/30 hover:bg-muted/30">
-                  {(Array.isArray(row) ? row : Object.values(row as Record<string, unknown>)).map((cell: unknown, ci: number) => (
-                    <td
-                      key={ci}
-                      className={cn(
-                        "p-1.5",
-                        typeof cell === "number" || (typeof cell === "string" && /^-?\d+(\.\d+)?%?$/.test(cell.trim()))
-                          ? "text-right font-mono"
-                          : "text-left"
-                      )}
-                    >
-                      {cell == null ? "-" : String(cell)}
-                    </td>
-                  ))}
+                  {(Array.isArray(row) ? row : Object.values(row as Record<string, unknown>)).map((cell: unknown, ci: number) => {
+                    const header = headers?.[ci] ?? "";
+                    const formatted = formatValue(cell, header);
+                    return (
+                      <td
+                        key={ci}
+                        className={cn(
+                          "p-1.5",
+                          typeof cell === "number" || (typeof cell === "string" && /^-?\d+(\.\d+)?%?$/.test(cell.trim()))
+                            ? "text-right font-mono"
+                            : "text-left"
+                        )}
+                      >
+                        {formatted}
+                      </td>
+                    );
+                  })}
                 </tr>
               ))}
             </tbody>
@@ -534,7 +539,7 @@ function RenderBlock({
       return (
         <Card className="p-3 inline-block min-w-[140px]" data-testid={`kpi-${index}`}>
           <p className="text-[10px] text-muted-foreground mb-1">{b.label}</p>
-          <p className="text-xl font-bold">{b.value}</p>
+          <p className="text-xl font-bold">{formatValue(b.value, b.label)}</p>
           {b.trend && (
             <Badge variant="outline" className={cn("text-[10px] mt-1.5", trendColor)}>
               {trendIcon}

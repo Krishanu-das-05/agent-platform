@@ -33,6 +33,7 @@ import { registerWorkflowRoutes } from "./workflows";
 import { registerMissionControlRoutes } from "./mission-control";
 import { registerBoardRoutes } from "./boards";
 import { registerNotificationRoutes } from "./notifications";
+import { registerChatHistoryRoutes } from "./chat-history";
 import { initNotifier } from "../platform/notifications/notifier";
 
 export async function registerRoutes(
@@ -268,6 +269,7 @@ export async function registerRoutes(
   registerMissionControlRoutes(app);
   registerBoardRoutes(app);
   registerNotificationRoutes(app);
+  registerChatHistoryRoutes(app);
 
   // --- New Agent Runtime (feature-flagged) ---
   await initAgentRuntime(httpServer);

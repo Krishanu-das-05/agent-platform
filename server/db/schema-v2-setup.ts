@@ -296,6 +296,19 @@ export async function ensureSchemaV2(): Promise<void> {
   `, "boards");
 
   await safeQuery(`
+    CREATE TABLE IF NOT EXISTS public.chat_messages (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      thread_id TEXT NOT NULL,
+      user_id TEXT NOT NULL DEFAULT 'anonymous',
+      role TEXT NOT NULL,
+      content TEXT NOT NULL,
+      blocks JSONB,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `, "chat_messages");
+  await safeQuery(`CREATE INDEX IF NOT EXISTS chat_messages_thread_idx ON public.chat_messages(thread_id, created_at)`);
+
+  await safeQuery(`
     INSERT INTO feature_flags (key, value, description)
     VALUES
       ('USE_NEW_RUNTIME', 'true', 'Enable new agent runtime system'),
