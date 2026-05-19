@@ -22,14 +22,16 @@ import { setApprovalQueryFn } from "../platform/governance/approval-manager";
 import { setPersonaResolver } from "../platform/governance/gate";
 
 // Domain config — dynamic selection via ACTIVE_DOMAIN env var
-import { factoryMindConfig } from "../domain/factorymind/index";
-import { salesAnalyticsConfig } from "../domain/sales-analytics/index";
+import { exampleDomainConfig } from "../domain/example/index";
 import type { DomainConfig } from "../platform/types/domain-config";
 
 function getActiveDomainConfig(): DomainConfig {
-  const domain = process.env.ACTIVE_DOMAIN || "factorymind";
-  if (domain === "sales-analytics") return salesAnalyticsConfig;
-  return factoryMindConfig;
+  const domain = process.env.ACTIVE_DOMAIN || "example";
+
+  // Add additional domain imports here when creating new domains:
+  // if (domain === "my-domain") return myDomainConfig;
+
+  return exampleDomainConfig;
 }
 
 const activeDomainConfig = getActiveDomainConfig();
@@ -52,6 +54,24 @@ import { ContextInjector } from "../platform/memory/context-injector";
 import type { MemoryContext } from "../platform/memory/context-injector";
 import type { InsightRow } from "../platform/memory/insight-vault";
 import type { SkillRow } from "../platform/memory/skill-registry";
+
+// Capability system
+import {
+  loadToolCapabilities,
+  loadWorkflowCapabilities,
+  loadMcpCapabilities,
+  loadAgentCapabilities,
+} from "../platform/capabilities/capability-loader";
+import { getCapabilityRegistry } from "../platform/capabilities/capability-registry";
+
+// Watcher & Mission Control
+import { getWatcherRuntime } from "../platform/watchers/watcher-runtime";
+import { getDefaultWatchers } from "../platform/watchers/execution-watchers";
+import { getExecutionStream } from "../platform/mission-control/execution-stream";
+import { getOperationalState } from "../platform/mission-control/operational-state";
+
+// Nerve seed
+import { seedDefaultTriggers } from "../platform/nerve/seed-triggers";
 
 // ---------------------------------------------------------------------------
 // Public API — Agent Runtime
@@ -334,7 +354,82 @@ export async function initAgentRuntime(server: Server): Promise<void> {
   recoverStaleTasks();
   await initMemorySystem();
   await initNerveSystem();
+  await initCapabilitySystem();
+  initWatcherSystem();
+
+  try {
+    await seedDefaultTriggers();
+  } catch (err) {
+    console.warn("[nerve] Seed triggers failed (non-fatal):", err instanceof Error ? err.message : err);
+  }
+
   printStartupStatus();
+}
+
+function initWatcherSystem(): void {
+  try {
+    const watcherRuntime = getWatcherRuntime();
+    for (const watcher of getDefaultWatchers()) {
+      watcherRuntime.registerWatcher(watcher);
+    }
+
+    // Bridge watcher events to execution stream
+    watcherRuntime.on("*", (event) => {
+      const stream = getExecutionStream();
+      const ops = getOperationalState();
+      if (event.type === "node_post_execute") {
+        ops.recordNodeExecuted();
+      }
+    });
+
+    console.log(`[watchers] Registered ${getDefaultWatchers().length} execution watchers`);
+  } catch (err) {
+    console.warn("[watchers] Init failed (non-fatal):", err instanceof Error ? err.message : err);
+  }
+}
+
+async function initCapabilitySystem(): Promise<void> {
+  try {
+    const registry = getCapabilityRegistry();
+
+    registry.setPersistFunction(async (records) => {
+      for (const rec of records) {
+        if (rec.telemetry.executionCount === 0) continue;
+        try {
+          await query(
+            `INSERT INTO capability_telemetry (id, name, category, execution_count, avg_latency_ms, success_count, failure_count, last_executed_at, last_error, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
+             ON CONFLICT (id) DO UPDATE SET
+               execution_count = $4, avg_latency_ms = $5, success_count = $6,
+               failure_count = $7, last_executed_at = $8, last_error = $9, updated_at = NOW()`,
+            [
+              rec.id, rec.name, rec.category,
+              rec.telemetry.executionCount, rec.telemetry.avgLatencyMs,
+              rec.telemetry.successCount, rec.telemetry.failureCount,
+              rec.telemetry.lastExecutedAt, rec.telemetry.lastError,
+            ]
+          );
+        } catch {}
+      }
+    });
+
+    const toolCount = await loadToolCapabilities();
+    const agentCount = await loadAgentCapabilities();
+    const mcpCount = await loadMcpCapabilities();
+    let wfCount = 0;
+    try {
+      wfCount = await loadWorkflowCapabilities(query);
+    } catch {}
+    const total = toolCount + agentCount + mcpCount + wfCount;
+    if (total > 0) {
+      console.log(`[capabilities] Loaded ${total} capabilities (${toolCount} tools, ${agentCount} agents, ${mcpCount} MCP, ${wfCount} workflows)`);
+    }
+
+    // Periodic telemetry flush every 5 minutes
+    setInterval(() => { registry.persist().catch(() => {}); }, 5 * 60 * 1000);
+  } catch (err) {
+    console.warn("[capabilities] Init failed (non-fatal):", err instanceof Error ? err.message : err);
+  }
 }
 
 function registerDomainConnectors(): void {
@@ -387,12 +482,30 @@ function printStartupStatus(): void {
     }
   } catch { vaultStatus = '✗ Vault error'; }
 
+  let capabilityStatus = '○ No capabilities';
+  try {
+    const capCount = getCapabilityRegistry().getCount();
+    capabilityStatus = capCount > 0
+      ? `✓ ${capCount} capabilities loaded`
+      : '○ No capabilities';
+  } catch { capabilityStatus = '✗ Capability error'; }
+
+  let watcherStatus = '○ No watchers';
+  try {
+    const watcherCount = getWatcherRuntime().getWatchers().length;
+    watcherStatus = watcherCount > 0
+      ? `✓ ${watcherCount} watchers active`
+      : '○ No watchers';
+  } catch { watcherStatus = '✗ Watcher error'; }
+
   lines.push('╔═══════════════════════════════════════╗');
   lines.push('║       Platform Ready                  ║');
   lines.push('╠═══════════════════════════════════════╣');
   lines.push(`║  Domain:     ${domainStatus.padEnd(24)}║`);
   lines.push(`║  Runtime:    ${runtimeStatus.padEnd(24)}║`);
   lines.push(`║  Connectors: ${connectorStatus.padEnd(24)}║`);
+  lines.push(`║  Capability: ${capabilityStatus.padEnd(24)}║`);
+  lines.push(`║  Watchers:   ${watcherStatus.padEnd(24)}║`);
   lines.push(`║  Memory:     ${memoryStatus.padEnd(24)}║`);
   lines.push(`║  Nerve:      ${nerveStatus.padEnd(24)}║`);
   lines.push(`║  Vault:      ${vaultStatus.padEnd(24)}║`);
@@ -412,4 +525,5 @@ export { getToolExecutor } from "./tool-executor";
 export { getActiveTask, getActiveTaskCount, getAllActiveTasks } from "./ws";
 export type { RuntimeEvent } from "./event-emitter";
 export { onMissionControlBatch, offMissionControlBatch } from "./event-emitter";
+export { getCapabilityRegistry } from "../platform/capabilities/capability-registry";
 export * from "./types";

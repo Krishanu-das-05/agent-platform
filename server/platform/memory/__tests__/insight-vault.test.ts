@@ -53,7 +53,7 @@ function createMockQueryFn(existingInsights: any[] = []): QueryFn {
 describe("InsightVault", () => {
   it("stores new insights when no duplicates exist", async () => {
     const queryFn = createMockQueryFn([]);
-    const vault = new InsightVault(queryFn, "factorymind");
+    const vault = new InsightVault(queryFn, "example");
 
     await vault.extractAndStore("task-1", [
       { content: "OEE dropped to 62% on station S12 during night shift", confidence: 0.85, type: "data_point" },
@@ -84,7 +84,7 @@ describe("InsightVault", () => {
     }];
 
     const queryFn = createMockQueryFn(existingInsights);
-    const vault = new InsightVault(queryFn, "factorymind");
+    const vault = new InsightVault(queryFn, "example");
 
     await vault.extractAndStore("task-2", [
       { content: "OEE dropped to 62% on station S12 during night shift", confidence: 0.9, type: "data_point" },
@@ -114,7 +114,7 @@ describe("InsightVault", () => {
     }));
 
     const queryFn = createMockQueryFn([]);
-    const vault = new InsightVault(queryFn, "factorymind");
+    const vault = new InsightVault(queryFn, "example");
 
     // Should not throw
     await expect(

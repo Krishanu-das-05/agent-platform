@@ -43,8 +43,8 @@ describe("SkillRegistry", () => {
     })();
 
     const skills = [
-      { id: "s1", name: "OEE Analysis Guide", description: "OEE guide", content: "...", type: "domain_guide", domain: "factorymind", version: 1, is_active: true, created_by: "system", use_count: 5, accuracy_feedback: null, corroboration_count: 0, last_used_at: null, tags: [], embedding: oeeEmbedding, created_at: "", updated_at: "" },
-      { id: "s2", name: "Downtime Classification Guide", description: "Downtime guide", content: "...", type: "domain_guide", domain: "factorymind", version: 1, is_active: true, created_by: "system", use_count: 3, accuracy_feedback: null, corroboration_count: 0, last_used_at: null, tags: [], embedding: downtimeEmbedding, created_at: "", updated_at: "" },
+      { id: "s1", name: "OEE Analysis Guide", description: "OEE guide", content: "...", type: "domain_guide", domain: "example", version: 1, is_active: true, created_by: "system", use_count: 5, accuracy_feedback: null, corroboration_count: 0, last_used_at: null, tags: [], embedding: oeeEmbedding, created_at: "", updated_at: "" },
+      { id: "s2", name: "Downtime Classification Guide", description: "Downtime guide", content: "...", type: "domain_guide", domain: "example", version: 1, is_active: true, created_by: "system", use_count: 3, accuracy_feedback: null, corroboration_count: 0, last_used_at: null, tags: [], embedding: downtimeEmbedding, created_at: "", updated_at: "" },
     ];
 
     const queryFn: QueryFn = vi.fn(async (sql: string) => {
@@ -54,7 +54,7 @@ describe("SkillRegistry", () => {
       return { rows: [], rowCount: 0 };
     });
 
-    const registry = new SkillRegistry(queryFn, "factorymind");
+    const registry = new SkillRegistry(queryFn, "example");
     const results = await registry.getRelevant("What is the OEE for station 12?", 5);
 
     expect(results.length).toBeGreaterThan(0);
@@ -64,8 +64,8 @@ describe("SkillRegistry", () => {
 
   it("handles null embeddings gracefully and falls back to most-used", async () => {
     const skills = [
-      { id: "s1", name: "Skill A", description: "desc", content: "...", type: "domain_guide", domain: "factorymind", version: 1, is_active: true, created_by: "system", use_count: 10, accuracy_feedback: null, corroboration_count: 0, last_used_at: null, tags: [], embedding: null, created_at: "", updated_at: "" },
-      { id: "s2", name: "Skill B", description: "desc", content: "...", type: "domain_guide", domain: "factorymind", version: 1, is_active: true, created_by: "system", use_count: 5, accuracy_feedback: null, corroboration_count: 0, last_used_at: null, tags: [], embedding: null, created_at: "", updated_at: "" },
+      { id: "s1", name: "Skill A", description: "desc", content: "...", type: "domain_guide", domain: "example", version: 1, is_active: true, created_by: "system", use_count: 10, accuracy_feedback: null, corroboration_count: 0, last_used_at: null, tags: [], embedding: null, created_at: "", updated_at: "" },
+      { id: "s2", name: "Skill B", description: "desc", content: "...", type: "domain_guide", domain: "example", version: 1, is_active: true, created_by: "system", use_count: 5, accuracy_feedback: null, corroboration_count: 0, last_used_at: null, tags: [], embedding: null, created_at: "", updated_at: "" },
     ];
 
     const queryFn: QueryFn = vi.fn(async (sql: string) => {
@@ -75,7 +75,7 @@ describe("SkillRegistry", () => {
       return { rows: [], rowCount: 0 };
     });
 
-    const registry = new SkillRegistry(queryFn, "factorymind");
+    const registry = new SkillRegistry(queryFn, "example");
     const results = await registry.getRelevant("anything", 5);
 
     // With null embeddings, cosine similarity returns 0, so similarity filter removes them

@@ -14,6 +14,48 @@ interface NotificationRow {
   acknowledged: boolean;
 }
 
+export interface NotificationAction {
+  type: "start_investigation" | "view_report" | "acknowledge" | "view_board";
+  label: string;
+  payload: Record<string, unknown>;
+}
+
+function buildNotificationAction(row: NotificationRow): NotificationAction | null {
+  const summary = row.summary || "";
+
+  if (row.event_type === "trigger_fired") {
+    const objectiveMatch = summary.match(/^(.+?):/);
+    const triggerName = objectiveMatch ? objectiveMatch[1] : row.event_type;
+    return {
+      type: "start_investigation",
+      label: "Investigate Now",
+      payload: {
+        objective: extractObjectiveFromSummary(summary, triggerName),
+      },
+    };
+  }
+
+  if (row.event_type === "workflow_completed") {
+    return {
+      type: "view_report",
+      label: "View Report",
+      payload: { taskId: row.task_id },
+    };
+  }
+
+  return {
+    type: "acknowledge",
+    label: "Mark as read",
+    payload: {},
+  };
+}
+
+function extractObjectiveFromSummary(summary: string, triggerName: string): string {
+  const afterColon = summary.split(": ").slice(1).join(": ");
+  if (afterColon && afterColon.length > 20) return afterColon;
+  return `Investigate alert: ${triggerName}`;
+}
+
 export function registerNotificationRoutes(app: Express): void {
   app.get("/api/notifications", async (req: Request, res: Response) => {
     try {
@@ -39,19 +81,21 @@ export function registerNotificationRoutes(app: Express): void {
 
       const result = await query<NotificationRow>(sql, params as any);
 
-      const mapped = result.rows.map((row) => ({
-        id: row.id,
-        type: row.event_type,
-        title: row.summary.split(": ")[0] || row.summary,
-        body: row.summary.split(": ").slice(1).join(": ") || row.summary,
-        severity: row.severity,
-        persona: Array.isArray(row.target_personas) ? row.target_personas[0] : null,
-        taskId: row.task_id,
-        workflowId: null,
-        triggerId: null,
-        read: row.acknowledged,
-        createdAt: row.delivered_at,
-      }));
+      const mapped = result.rows.map((row) => {
+        const action = buildNotificationAction(row);
+        return {
+          id: row.id,
+          type: row.event_type,
+          title: row.summary.split(": ")[0] || row.summary,
+          body: row.summary.split(": ").slice(1).join(": ") || row.summary,
+          severity: row.severity,
+          persona: Array.isArray(row.target_personas) ? row.target_personas[0] : null,
+          taskId: row.task_id,
+          read: row.acknowledged,
+          createdAt: row.delivered_at,
+          action,
+        };
+      });
 
       res.json(mapped);
     } catch (err) {

@@ -18,6 +18,9 @@ import { getToolRegistry } from "./tool-registry";
 import { getToolExecutor } from "./tool-executor";
 import { updateConfidence, shouldTerminate, shouldOfferCheckpoint } from "./confidence";
 import { getTaskConfig } from "./task-config";
+import { searchCapabilities, formatCapabilitiesForPrompt } from "../capabilities/capability-search";
+import { createPlanner } from "../planner/planner";
+import type { ExecutionPlan } from "../planner/planner-types";
 
 // ---------------------------------------------------------------------------
 // AgentRuntime — Core ReAct Loop Implementation
@@ -126,6 +129,15 @@ export class AgentRuntime {
 
     try {
       await this.persistState();
+
+      // Capability-aware planning: retrieve relevant capabilities and inject as context
+      try {
+        const capResults = await searchCapabilities(this.state.objective, { limit: 6 });
+        if (capResults.length > 0) {
+          const capContext = formatCapabilitiesForPrompt(capResults);
+          this.scratchpad.addObservation(capContext);
+        }
+      } catch {}
 
       while (this.shouldContinue()) {
         if (this.abortController.signal.aborted) {

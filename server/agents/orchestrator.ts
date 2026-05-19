@@ -1,6 +1,6 @@
 import type { AgentSpecialization } from "../agent-runtime/types";
 import { AgentRuntime } from "../agent-runtime/runtime";
-import { createGovernanceGate } from "../governance/gate";
+import { createGovernanceGate } from "../platform/governance/gate";
 import { createRuntimeLLM } from "../agent-runtime/llm";
 import { setDelegationContext } from "./tools/delegate-tools";
 

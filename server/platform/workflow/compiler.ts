@@ -1,7 +1,7 @@
 import { SystemMessage, HumanMessage } from "@langchain/core/messages";
 import type { DomainConfig } from "../types/domain-config";
 import { connectorRegistry } from "../connectors/index";
-import { createModelWithFallbacks } from "../../deep-agent/config/models";
+import { createModelWithFallbacks } from "../models";
 import { WorkflowValidator, type WorkflowDefinitionCompiled, type ValidationResult } from "./validator";
 
 export interface CompileInput {

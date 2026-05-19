@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, XCircle, Clock, Shield, Loader2, Bell, AlertTriangle, Info } from "lucide-react";
+import { CheckCircle2, XCircle, Clock, Shield, Loader2, Bell, AlertTriangle, Info, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +19,12 @@ interface PendingApproval {
   createdAt: string;
 }
 
+interface NotificationAction {
+  type: "start_investigation" | "view_report" | "acknowledge" | "view_board";
+  label: string;
+  payload: Record<string, unknown>;
+}
+
 interface Notification {
   id: string;
   type: string;
@@ -29,6 +35,7 @@ interface Notification {
   taskId: string | null;
   read: boolean;
   createdAt: string;
+  action: NotificationAction | null;
 }
 
 export function InboxView() {
@@ -274,39 +281,55 @@ function NotificationCard({
   onMarkRead: () => void;
 }) {
   const age = getRelativeTime(notification.createdAt);
-  const SeverityIcon = notification.severity === "critical"
-    ? XCircle
+  const severityBarColor = notification.severity === "critical"
+    ? "bg-red-500"
     : notification.severity === "warning"
-      ? AlertTriangle
-      : Info;
-  const severityColor = notification.severity === "critical"
-    ? "text-destructive"
-    : notification.severity === "warning"
-      ? "text-amber-500"
-      : "text-blue-500";
+      ? "bg-amber-500"
+      : "bg-blue-500";
+
+  const handleAction = () => {
+    onMarkRead();
+    if (notification.action?.type === "start_investigation") {
+      const objective = notification.action.payload.objective as string;
+      window.dispatchEvent(
+        new CustomEvent("platform:start-investigation", { detail: { objective } })
+      );
+    }
+  };
+
+  const actionButton = notification.action ? (
+    notification.action.type === "start_investigation" ? (
+      <Button size="sm" className="gap-1 shrink-0" onClick={handleAction}>
+        <Search className="h-3 w-3" />
+        {notification.action.label}
+      </Button>
+    ) : notification.action.type === "view_report" ? (
+      <Button size="sm" variant="outline" className="shrink-0" onClick={onMarkRead}>
+        {notification.action.label}
+      </Button>
+    ) : (
+      <Button size="sm" variant="ghost" className="shrink-0" onClick={onMarkRead}>
+        {notification.action.label}
+      </Button>
+    )
+  ) : null;
 
   return (
-    <Card
-      className={cn(
-        "cursor-pointer transition-colors",
-        !notification.read && "bg-primary/5 border-primary/20"
-      )}
-      onClick={!notification.read ? onMarkRead : undefined}
-    >
-      <CardContent className="p-3 flex items-start gap-3">
-        <SeverityIcon className={cn("h-4 w-4 mt-0.5 shrink-0", severityColor)} />
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center justify-between gap-2">
-            <span className={cn("text-sm truncate", !notification.read && "font-medium")}>
-              {notification.title}
-            </span>
-            <span className="text-[10px] text-muted-foreground shrink-0">{age}</span>
+    <Card className={cn("transition-colors overflow-hidden", !notification.read && "bg-primary/5 border-primary/20")}>
+      <CardContent className="p-0 flex">
+        <div className={cn("w-1 shrink-0 rounded-l", severityBarColor)} />
+        <div className="flex-1 p-3 flex items-start gap-3">
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between gap-2">
+              <span className={cn("text-sm truncate", !notification.read && "font-semibold")}>
+                {notification.title}
+              </span>
+              <span className="text-[10px] text-muted-foreground shrink-0">{age}</span>
+            </div>
+            <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{notification.body}</p>
           </div>
-          <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{notification.body}</p>
+          {actionButton}
         </div>
-        {!notification.read && (
-          <div className="h-2 w-2 rounded-full bg-primary shrink-0 mt-1.5" />
-        )}
       </CardContent>
     </Card>
   );

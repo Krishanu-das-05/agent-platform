@@ -333,6 +333,22 @@ export async function ensureSchemaV2(): Promise<void> {
   await safeQuery(`CREATE INDEX IF NOT EXISTS chat_messages_thread_idx ON public.chat_messages(thread_id, created_at)`);
 
   await safeQuery(`
+    CREATE TABLE IF NOT EXISTS public.capability_telemetry (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL,
+      execution_count INTEGER NOT NULL DEFAULT 0,
+      avg_latency_ms INTEGER NOT NULL DEFAULT 0,
+      success_count INTEGER NOT NULL DEFAULT 0,
+      failure_count INTEGER NOT NULL DEFAULT 0,
+      last_executed_at TIMESTAMPTZ,
+      last_error TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `, "capability_telemetry");
+  await safeQuery(`CREATE INDEX IF NOT EXISTS idx_capability_telemetry_category ON public.capability_telemetry(category)`);
+
+  await safeQuery(`
     INSERT INTO feature_flags (key, value, description)
     VALUES
       ('USE_NEW_RUNTIME', 'true', 'Enable new agent runtime system'),

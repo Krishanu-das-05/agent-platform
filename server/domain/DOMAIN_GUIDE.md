@@ -215,10 +215,9 @@ In `server/agent-runtime/index.ts`, add the import and switch case:
 import { customerSupportConfig } from "../domain/customer-support/index";
 
 function getActiveDomainConfig(): DomainConfig {
-  const domain = process.env.ACTIVE_DOMAIN || "factorymind";
-  if (domain === "sales-analytics") return salesAnalyticsConfig;
+  const domain = process.env.ACTIVE_DOMAIN || "example";
   if (domain === "customer-support") return customerSupportConfig;
-  return factoryMindConfig;
+  return exampleDomainConfig;
 }
 ```
 

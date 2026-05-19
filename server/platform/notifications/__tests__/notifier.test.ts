@@ -59,7 +59,7 @@ describe("Notifier", () => {
       "https://hooks.example.com/test",
       expect.objectContaining({
         method: "POST",
-        body: expect.stringContaining("factorymind-platform"),
+        body: expect.stringContaining("agent-platform"),
       })
     );
 

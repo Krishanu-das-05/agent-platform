@@ -1,15 +1,28 @@
-
 import type { AgentSpecialization } from "../../agent-runtime/types";
-import { SPECIALIST_CONFIGS as DOMAIN_SPECIALISTS, getSpecialistSystemPrompt, getAllSpecializations } from "../../domain/factorymind/specialists";
 import type { SpecialistConfig } from "../../platform/types/domain-config";
+import { exampleDomainConfig } from "../../domain/example/index";
 
-// Re-export the SpecialistConfig type for backward compat
 export type { SpecialistConfig } from "../../platform/types/domain-config";
 
-export function getSpecialistConfig(specialization: AgentSpecialization): SpecialistConfig {
-  return DOMAIN_SPECIALISTS[specialization] || DOMAIN_SPECIALISTS.kpi_analyst;
+function getDomainSpecialists(): Record<string, SpecialistConfig> {
+  return exampleDomainConfig.specialistConfigs;
 }
 
-export { getSpecialistSystemPrompt, getAllSpecializations };
+export function getSpecialistConfig(specialization: AgentSpecialization): SpecialistConfig {
+  const specialists = getDomainSpecialists();
+  return specialists[specialization] || Object.values(specialists)[0];
+}
 
+export function getSpecialistSystemPrompt(config: SpecialistConfig, schemaContext: string): string {
+  return [
+    config.systemPromptPreamble,
+    "",
+    schemaContext,
+    "",
+    config.domainRules,
+  ].join("\n");
+}
 
+export function getAllSpecializations(): string[] {
+  return Object.keys(getDomainSpecialists());
+}

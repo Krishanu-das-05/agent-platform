@@ -1,6 +1,6 @@
 # Architecture
 
-Technical deep-dive for engineers working on or evaluating the FactoryMind platform internals.
+Technical deep-dive for engineers working on or evaluating the Agent Platform internals.
 
 ## The Agent Runtime
 
@@ -222,7 +222,7 @@ The platform consumes this interface. It never reaches past it to import domain 
 
 ### Why dependency injection matters here
 
-Consider the alternative: the runtime imports `factoryMindConfig` directly. Now adding a second domain requires either:
+Consider the alternative: the runtime imports a domain config directly. Now adding a second domain requires either:
 - Conditional imports scattered through the platform (fragile, couples platform to domains)
 - A registry pattern anyway (which is what DomainConfig already is)
 
@@ -234,9 +234,9 @@ At startup, `server/agent-runtime/index.ts` reads `process.env.ACTIVE_DOMAIN` an
 
 ```typescript
 function getActiveDomainConfig(): DomainConfig {
-  const domain = process.env.ACTIVE_DOMAIN || "factorymind";
-  if (domain === "sales-analytics") return salesAnalyticsConfig;
-  return factoryMindConfig;
+  const domain = process.env.ACTIVE_DOMAIN || "example";
+  // Add additional domain imports here when creating new domains
+  return exampleDomainConfig;
 }
 ```
 

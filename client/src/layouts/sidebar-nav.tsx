@@ -8,6 +8,7 @@ import {
   Workflow,
   Activity,
   Brain,
+  Blocks,
   ChevronLeft,
   ChevronRight,
   Plus,
@@ -51,6 +52,7 @@ export function SidebarNav({
     { id: "inbox", label: "Inbox", icon: Inbox, badge: inboxCount },
     { id: "workflows", label: "Workflows", icon: Workflow },
     { id: "skills", label: "Skills", icon: Brain },
+    { id: "capabilities", label: "Capabilities", icon: Blocks },
     { id: "mission-control", label: "Mission Control", icon: Activity, badge: activeTaskCount || undefined, badgeColor: "amber" },
   ];
 
@@ -64,7 +66,7 @@ export function SidebarNav({
       <div className="flex items-center gap-2 h-14 px-3 border-b border-border shrink-0">
         <Factory className="h-5 w-5 text-primary shrink-0" />
         {!collapsed && (
-          <span className="font-semibold text-sm truncate">FactoryMind</span>
+          <span className="font-semibold text-sm truncate">Agent Platform</span>
         )}
         <Button
           variant="ghost"

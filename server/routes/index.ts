@@ -1,17 +1,7 @@
 import type { Express, Request, Response } from "express";
 import type { Server } from "http";
 import { query } from "../db/connection";
-import { storage } from "../postgres-storage";
 import { resolveIdentity, detectAuthProvider, resolveUserId } from "../auth/identity";
-import { registerKpiRoutes } from "./kpi";
-import { registerDowntimeRoutes } from "./downtime";
-import { registerStationRoutes } from "./stations";
-import { registerScrewRoutes } from "./screw";
-import { registerCompareRoutes } from "./compare";
-import { registerCaseFileRoutes } from "./case-file";
-import { registerCopilotRoutes } from "../agent/copilot-routes";
-import { registerCopilotWs } from "../agent/copilot-ws";
-import { registerDeepAgentWs, registerDeepAgentRoutes } from "../deep-agent/routes";
 import { getFeatureFlags, setFeatureFlag } from "../config/feature-flags";
 import {
   getUserPersona,
@@ -23,12 +13,14 @@ import {
 } from "../auth/personas";
 import { initAgentRuntime, getNerveStatus, getInsights, getSkills, promoteInsightToSkill } from "../agent-runtime/index";
 import { connectorRegistry } from "../platform/connectors/index";
+import { getCapabilityRegistry } from "../platform/capabilities/capability-registry";
+import { registerMcpToolAsCapability } from "../platform/capabilities/capability-loader";
 import {
   getPendingApprovals,
   resolveApproval,
   getTaskAuditTrail,
   getDailyAuditSummary,
-} from "../governance/index";
+} from "../platform/governance/index";
 import { registerWorkflowRoutes } from "./workflows";
 import { registerMissionControlRoutes } from "./mission-control";
 import { registerBoardRoutes } from "./boards";
@@ -40,7 +32,6 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  await storage.loadData();
   initNotifier(query as any);
 
   // --- Auth ---
@@ -224,7 +215,7 @@ export async function registerRoutes(
           return res.status(400).json({ error: "Forbidden SQL pattern detected" });
         }
       }
-      const targetConnector = connectorId || 'factorymind_db';
+      const targetConnector = connectorId || 'example_db';
       const result = await connectorRegistry.execute({
         connectorId: targetConnector,
         query: trimmed,
@@ -341,6 +332,10 @@ export async function registerRoutes(
         config: { type: "mcp", serverUrl, serverName: name, toolNames, apiKey },
       });
 
+      for (const tool of tools) {
+        registerMcpToolAsCapability(id, name, tool.name, tool.description).catch(() => {});
+      }
+
       res.json({ success: true, id, toolCount: toolNames.length, tools: toolNames });
     } catch (err) {
       const msg = err instanceof Error && err.name === "AbortError"
@@ -350,17 +345,49 @@ export async function registerRoutes(
     }
   });
 
-  // --- Existing routes ---
-  registerCopilotWs(httpServer);
-  registerCopilotRoutes(app);
-  registerDeepAgentWs(httpServer);
-  registerDeepAgentRoutes(app);
-  registerKpiRoutes(app);
-  registerDowntimeRoutes(app);
-  registerStationRoutes(app);
-  registerScrewRoutes(app);
-  registerCompareRoutes(app);
-  registerCaseFileRoutes(app);
+  // --- Capabilities ---
+  app.get("/api/capabilities", async (req: Request, res: Response) => {
+    try {
+      const registry = getCapabilityRegistry();
+      const category = req.query.category as string | undefined;
+      const all = category ? registry.listByCategory(category as any) : registry.list();
+      const mapped = all.map((c) => ({
+        id: c.id,
+        name: c.name,
+        description: c.description,
+        category: c.category,
+        tags: c.tags,
+        execution: c.execution,
+        metadata: c.metadata,
+        telemetry: c.telemetry,
+        registeredAt: c.registeredAt,
+      }));
+      res.json(mapped);
+    } catch (err) {
+      res.status(500).json({ error: "Failed to fetch capabilities" });
+    }
+  });
+
+  app.get("/api/capabilities/search", async (req: Request, res: Response) => {
+    try {
+      const q = req.query.q as string;
+      if (!q) return res.status(400).json({ error: "q query parameter is required" });
+      const limit = parseInt(req.query.limit as string) || 10;
+      const { searchCapabilities: search } = await import("../platform/capabilities/capability-search");
+      const results = await search(q, { limit });
+      res.json(results.map((r) => ({ ...r.capability, score: r.score, embedding: undefined })));
+    } catch (err) {
+      res.status(500).json({ error: "Search failed" });
+    }
+  });
+
+  app.get("/api/capabilities/:id/telemetry", (req: Request, res: Response) => {
+    const registry = getCapabilityRegistry();
+    const telemetry = registry.getTelemetry(req.params.id);
+    if (!telemetry) return res.status(404).json({ error: "Capability not found" });
+    res.json(telemetry);
+  });
+
   registerWorkflowRoutes(app);
   registerMissionControlRoutes(app);
   registerBoardRoutes(app);

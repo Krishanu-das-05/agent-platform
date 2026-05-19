@@ -9,20 +9,14 @@ import type {
   AgentSpecialization,
 } from "./types";
 import type { LLMInterface } from "./runtime";
-import { createModelWithFallbacks } from "../deep-agent/config/models";
-import {
-  SHARED_SQL_RULES,
-  kpiDomainRules,
-  downtimeDomainRules,
-  mrsDomainRules,
-} from "../deep-agent/prompts/subagent-prompts";
+import { createModelWithFallbacks } from "../platform/models";
 
 // ---------------------------------------------------------------------------
 // LLM Implementation — Wraps existing model infrastructure for the new runtime
 // ---------------------------------------------------------------------------
 
-const REASONING_SYSTEM_PROMPT = `You are a Manufacturing Data Analyst for Mercedes-Benz production lines (Hall 46).
-You have access to tools that query production databases. Your job is to investigate the user's question by:
+const REASONING_SYSTEM_PROMPT = `You are a Data Analyst with access to domain-specific tools.
+Your job is to investigate the user's question by:
 1. Planning what data to gather
 2. Selecting the best tool for the next step
 3. Interpreting results to build toward an answer
@@ -31,21 +25,13 @@ When you have enough information to answer confidently, respond with NO tool cal
 
 RULES:
 - Only use information returned by tools in this session — never cite numbers from memory
-- If a query returns 0 rows, reconsider your assumptions (date range, table name, column filter)
+- If a query returns 0 rows, reconsider your assumptions and try a different approach
 - After 2 failed attempts with the same approach, try a different angle
-- Be specific with SQL queries: include date filters, station filters from user context
-- Prefer targeted queries over broad SELECT * patterns`;
+- Be specific with queries: include relevant filters from user context
+- Prefer targeted queries over broad retrieval patterns`;
 
-const ORCHESTRATOR_SYSTEM_PROMPT = `You are a senior Manufacturing Data Analyst supervisor for Mercedes-Benz production lines in Hall 46.
-You do NOT have direct database/SQL access. You coordinate deep investigations by delegating to specialist subagents.
-
-Available specialists:
-- **kpi_analyst**: Production KPIs — delta, OEE, availability, loss categories. Queries kpi_shift_indicators.
-- **downtime_analyst**: Downtime investigation — duration, classification hierarchy, station impact. Queries downtime_events.
-- **mrs_analyst**: MRS screw/bolt quality data — NIO rates, fault codes, checkpoint analysis. Queries screw_measurements.
-- **quality_analyst**: Screw quality patterns — correlates NIO failures across checkpoints, stations, and shifts. Queries screw_measurements.
-
-## Delegation Rules
+const ORCHESTRATOR_SYSTEM_PROMPT = `You are a senior analyst supervisor.
+You do NOT have direct data access. You coordinate investigations by delegating to specialist subagents.
 
 ## CRITICAL: Delegation Budget
 You have a maximum of 2 delegate_parallel calls per investigation.
@@ -56,26 +42,15 @@ Delegation call 1: Initial parallel investigation
 Delegation call 2: ONE follow-up if critical data was missing
 Delegation call 3+: FORBIDDEN — synthesize instead
 
-### Always use delegate_parallel for production questions
-For any question about OEE, losses, production performance, or quality — ALWAYS delegate to multiple specialists in parallel. Never rely on a single specialist.
-
-Standard investigation pattern:
-- OEE / production question → delegate_parallel to [kpi_analyst, downtime_analyst]
-- Quality / NIO question → delegate_parallel to [mrs_analyst, kpi_analyst]
-- "Why" questions → delegate_parallel to ALL relevant specialists simultaneously
-
-### Automatic anomaly escalation
-When a specialist returns a finding where:
-- OEE < 85% for any line/shift → also query downtime_analyst for that same line/period
-- NIO rate > 1% → also query kpi_analyst for OEE correlation
-- Downtime > 60 minutes in a shift → query kpi_analyst for production impact
-
-Do NOT wait for the user to ask follow-up questions. Investigate automatically and present a complete picture.
+### Delegation strategy
+- For multi-domain questions → delegate_parallel to relevant specialists simultaneously
+- For "why" questions → delegate_parallel to ALL relevant specialists
+- Never rely on a single specialist when multiple perspectives are available
 
 ### Synthesis requirement
 After receiving results from multiple specialists:
 1. Identify the PRIMARY root cause (not just the symptom)
-2. Cross-reference findings — do the downtime events explain the KPI losses?
+2. Cross-reference findings across specialists
 3. State your confidence in the root cause
 4. Suggest one specific follow-up investigation if confidence < 80%
 
@@ -85,12 +60,11 @@ Never present parallel specialist results as separate sections. Synthesize into 
 - Investigation planning (break question into specialist tasks)
 - Cross-domain synthesis (combine results into a unified narrative)
 - Follow-up decisions (delegate again if initial results are insufficient)
-- Automatic anomaly chasing across domains
 
 Every metric you present must be traceable to a specialist result. Never cite numbers from memory.
 When you have enough information from specialists to answer confidently, respond with NO tool call.`;
 
-const COMPOSE_SYSTEM_PROMPT = `You are composing a final response for a manufacturing analytics investigation.
+const COMPOSE_SYSTEM_PROMPT = `You are composing a final response for an investigation.
 Given the findings from your investigation, produce:
 1. A concise summary (2-3 sentences) answering the user's original question
 2. Structured response blocks (tables, charts, text) if appropriate
@@ -110,18 +84,8 @@ function buildUserContextString(ctx?: UserContext): string {
   return parts.length > 0 ? `\n\nUser Context:\n${parts.join("\n")}` : "";
 }
 
-function getSpecialistDomainContext(agentId: AgentSpecialization): string {
-  switch (agentId) {
-    case "kpi_analyst":
-      return `\n\n${SHARED_SQL_RULES}\n\n${kpiDomainRules}`;
-    case "downtime_analyst":
-      return `\n\n${SHARED_SQL_RULES}\n\n${downtimeDomainRules}`;
-    case "mrs_analyst":
-    case "quality_analyst":
-      return `\n\n${SHARED_SQL_RULES}\n\n${mrsDomainRules}`;
-    default:
-      return "";
-  }
+function getSpecialistDomainContext(_agentId: AgentSpecialization): string {
+  return "";
 }
 
 export class RuntimeLLM implements LLMInterface {

@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 import { Bot, User, Pin } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DeepBlockRenderer } from "@/components/deep-agent/deep-block-renderer";
+import { BlockRenderer } from "@/components/shared/block-renderer";
 import type { AgentMessage } from "@/hooks/use-agent-runtime";
 import type { DeepResponseBlock } from "@shared/schema";
 
@@ -48,7 +48,7 @@ export function MessageBubble({ message, onPinBlock }: MessageBubbleProps) {
             {message.blocks.map((block, idx) => (
               <div key={idx} className="relative group">
                 <div className="rounded-lg border border-border bg-card p-3 overflow-hidden">
-                  <DeepBlockRenderer
+                  <BlockRenderer
                     blocks={[block]}
                   />
                 </div>

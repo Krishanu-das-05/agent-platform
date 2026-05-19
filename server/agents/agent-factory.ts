@@ -1,25 +1,16 @@
 import { v4 as uuidv4 } from "uuid";
 import type { AgentSpecialization, SubagentResult } from "../agent-runtime/types";
 import { AgentRuntime, createDbStatePersister } from "../agent-runtime/runtime";
-import { createGovernanceGate } from "../governance/gate";
+import { createGovernanceGate } from "../platform/governance/gate";
 import { getSpecialistConfig } from "./specialist/specialist-config";
 import { SpecialistLLM } from "./specialist/specialist-llm";
-import { getSchemaContext } from "../deep-agent/context/schema-context";
 
 // ---------------------------------------------------------------------------
 // Agent Factory — Creates specialist AgentRuntime instances
 // ---------------------------------------------------------------------------
 
-let cachedSchemaContext: { data: string; expiresAt: number } | null = null;
-const SCHEMA_CACHE_TTL = 60 * 60 * 1000; // 1 hour
-
 async function getOrBuildSchemaContext(): Promise<string> {
-  if (cachedSchemaContext && Date.now() < cachedSchemaContext.expiresAt) {
-    return cachedSchemaContext.data;
-  }
-  const data = await getSchemaContext();
-  cachedSchemaContext = { data, expiresAt: Date.now() + SCHEMA_CACHE_TTL };
-  return data;
+  return "";
 }
 
 export async function createSpecialist(

@@ -8,10 +8,10 @@ import { AgentRuntime } from "./runtime";
 import { createDbStatePersister } from "./runtime";
 import { createRuntimeLLM } from "./llm";
 import type { RuntimeEvent } from "./event-emitter";
-import { createGovernanceGate } from "../governance/gate";
+import { createGovernanceGate } from "../platform/governance/gate";
 import { getTaskConfig } from "./task-config";
 import { setDelegationContext } from "../agents/tools/delegate-tools";
-import { classifyAgent } from "../domain/factorymind/agent-classifier";
+import { getActiveDomainClassifier } from "./domain-bridge";
 import { triggerWorkflowRun, waitForWorkflowRun } from "./workflow-bridge";
 
 // ---------------------------------------------------------------------------
@@ -123,7 +123,7 @@ async function handleStartTask(
     }
   }
 
-  const agentId = taskType === "deep_investigation" ? "orchestrator" : classifyAgent(objective);
+  const agentId = taskType === "deep_investigation" ? "orchestrator" : getActiveDomainClassifier()(objective);
 
   // Build enhanced objective with conversation history context
   const history = (msg as any).history as Array<{ role: string; content: string }> | undefined;

@@ -7,6 +7,7 @@ import type { AgentSpecialization } from "../agent-runtime/types";
 import { getFeatureFlags } from "../config/feature-flags";
 import { getWorkflowCompiler } from "./workflow-init";
 import { getNotifier } from "../platform/notifications/notifier";
+import { registerWorkflowAsCapability } from "../platform/capabilities/capability-loader";
 
 export interface WorkflowDefinition {
   trigger: {
@@ -125,6 +126,8 @@ export function registerWorkflowRoutes(app: Express): void {
          VALUES ($1, $2, $3, $4, false, $5, $6, NOW(), NOW())`,
         [id, name, description, icon || "bot", userId, JSON.stringify(definition)]
       );
+
+      registerWorkflowAsCapability(id, name, description, definition).catch(() => {});
 
       res.status(201).json({ id, name, description, icon: icon || "bot", is_active: false, definition });
     } catch (err) {

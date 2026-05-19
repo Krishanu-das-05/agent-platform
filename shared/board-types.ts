@@ -26,4 +26,4 @@ export type WidgetDataSource =
   | { type: "agent"; objective: string; schedule?: string }
   | { type: "subscription"; eventFilter: string };
 
-export type ViewMode = "chat" | "board" | "inbox" | "workflows" | "mission-control" | "skills";
+export type ViewMode = "chat" | "board" | "inbox" | "workflows" | "mission-control" | "skills" | "capabilities";

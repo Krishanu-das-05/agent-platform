@@ -39,7 +39,7 @@ class Notifier {
           id,
           event.type,
           event.severity,
-          process.env.ACTIVE_DOMAIN || 'factorymind',
+          process.env.ACTIVE_DOMAIN || 'example',
           event.taskId || event.workflowId || event.triggerId || null,
           `${event.title}: ${event.body}`,
           JSON.stringify(targetPersonas),
@@ -64,7 +64,7 @@ class Notifier {
         body: JSON.stringify({
           event,
           timestamp: new Date().toISOString(),
-          source: "factorymind-platform",
+          source: "agent-platform",
         }),
         signal: controller.signal,
       });

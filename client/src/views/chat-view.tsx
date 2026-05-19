@@ -58,6 +58,20 @@ export function ChatView({ onPinBlock, messages, setMessages, threadId, historyI
     }
   }, [messages, threadId]);
 
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail?.message && !isRunning) {
+        const text = detail.message as string;
+        lastQueryRef.current = text;
+        sendTask(text, "conversational_query", chatMode, activeWorkflowId);
+        persistMessage(threadId, "user", text);
+      }
+    };
+    window.addEventListener("platform:auto-send", handler);
+    return () => window.removeEventListener("platform:auto-send", handler);
+  }, [isRunning, sendTask, threadId, chatMode, activeWorkflowId]);
+
   const handleSubmit = useCallback(
     (e?: React.FormEvent) => {
       e?.preventDefault();
@@ -254,7 +268,7 @@ export function ChatView({ onPinBlock, messages, setMessages, threadId, historyI
             </div>
           </form>
           <p className="text-[10px] text-muted-foreground text-center mt-2">
-            Powered by FactoryMind Agent Runtime
+            Powered by Agent Platform Runtime
           </p>
         </div>
       </div>
@@ -264,10 +278,10 @@ export function ChatView({ onPinBlock, messages, setMessages, threadId, historyI
 
 function EmptyState({ onSuggestionClick }: { onSuggestionClick: (q: string) => void }) {
   const suggestions = [
-    "What was the OEE for all lines last week?",
-    "Show me the top 5 downtime stations this month",
-    "Why was production below plan on Nov 27?",
-    "Compare NIO rates across production bands",
+    "What are the current system metrics?",
+    "Show me unresolved alerts",
+    "Which quality checks are failing?",
+    "Investigate the recent error rate spike",
   ];
 
   return (
@@ -275,7 +289,7 @@ function EmptyState({ onSuggestionClick }: { onSuggestionClick: (q: string) => v
       <div className="text-center max-w-lg space-y-6 py-16">
         <div className="space-y-2">
           <h2 className="text-2xl font-semibold text-foreground">
-            FactoryMind
+            Agent Platform
           </h2>
           <p className="text-sm text-muted-foreground">
             Ask questions about production, downtime, quality, or screw data.

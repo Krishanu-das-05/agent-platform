@@ -1,12 +1,9 @@
 import { WorkflowCompiler } from "../platform/workflow/index";
-import { factoryMindConfig } from "../domain/factorymind/index";
-import { salesAnalyticsConfig } from "../domain/sales-analytics/index";
+import { exampleDomainConfig } from "../domain/example/index";
 import type { DomainConfig } from "../platform/types/domain-config";
 
 function getActiveDomain(): DomainConfig {
-  const domain = process.env.ACTIVE_DOMAIN || "factorymind";
-  if (domain === "sales-analytics") return salesAnalyticsConfig;
-  return factoryMindConfig;
+  return exampleDomainConfig;
 }
 
 let compiler: WorkflowCompiler | null = null;

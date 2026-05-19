@@ -2,7 +2,7 @@ import { v4 as uuidv4 } from "uuid";
 import type { Board, Widget } from "@shared/board-types";
 import type { DeepResponseBlock } from "@shared/schema";
 
-const STORAGE_KEY = "factorymind_boards";
+const STORAGE_KEY = "agent_platform_boards";
 
 function loadBoards(): Board[] {
   try {

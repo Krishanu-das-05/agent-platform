@@ -1,4 +1,5 @@
-export { NerveTriggerEngine } from "./trigger-engine";
+export { NerveTriggerEngine, evaluateThreshold } from "./trigger-engine";
+export { seedDefaultTriggers } from "./seed-triggers";
 export type {
   NerveStatus,
   TriggerCondition,

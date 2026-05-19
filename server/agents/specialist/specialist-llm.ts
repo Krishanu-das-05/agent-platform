@@ -3,7 +3,7 @@ import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import { v4 as uuidv4 } from "uuid";
 import type { ToolCall, Finding, UserContext } from "../../agent-runtime/types";
 import type { LLMInterface } from "../../agent-runtime/runtime";
-import { createModelWithFallbacks } from "../../deep-agent/config/models";
+import { createModelWithFallbacks } from "../../platform/models";
 import type { SpecialistConfig } from "./specialist-config";
 import { getSpecialistSystemPrompt } from "./specialist-config";
 

@@ -8,12 +8,12 @@ import type { Request } from "express";
  * Configure via AUTH_PROVIDER env var or auto-detect from environment.
  *
  * Providers:
- *   "databricks"  — reads X-Forwarded-Email / X-Forwarded-User / X-Forwarded-Preferred-Username
- *   "custom"      — reads configurable headers from AUTH_HEADER_EMAIL / AUTH_HEADER_USER env vars
- *   "none"        — reads x-user-id header (client-sent, for local dev)
+ *   "proxy"   — reads X-Forwarded-Email / X-Forwarded-User headers (reverse proxy / gateway)
+ *   "custom"  — reads configurable headers from AUTH_HEADER_EMAIL / AUTH_HEADER_USER env vars
+ *   "none"    — reads x-user-id header (client-sent, for local dev)
  */
 
-export type AuthProvider = "databricks" | "custom" | "none";
+export type AuthProvider = "proxy" | "custom" | "none";
 
 export interface ResolvedIdentity {
   userId: string;
@@ -38,16 +38,14 @@ export function detectAuthProvider(): AuthProvider {
   if (_detectedProvider) return _detectedProvider;
 
   const explicit = process.env.AUTH_PROVIDER?.trim().toLowerCase();
-  if (explicit === "databricks") {
-    _detectedProvider = "databricks";
+  if (explicit === "proxy") {
+    _detectedProvider = "proxy";
   } else if (explicit === "custom") {
     _detectedProvider = "custom";
   } else if (explicit === "none") {
     _detectedProvider = "none";
-  } else if (process.env.DATABRICKS_HOST) {
-    _detectedProvider = "databricks";
-  } else if (process.env.WEBSITE_SITE_NAME) {
-    _detectedProvider = "custom";
+  } else if (process.env.AUTH_PROXY_ENABLED === "true") {
+    _detectedProvider = "proxy";
   } else {
     _detectedProvider = "none";
   }
@@ -55,7 +53,7 @@ export function detectAuthProvider(): AuthProvider {
   return _detectedProvider;
 }
 
-function resolveFromDatabricks(req: Request | IncomingMessage): ResolvedIdentity {
+function resolveFromProxy(req: Request | IncomingMessage): ResolvedIdentity {
   const email = getHeader(req, "x-forwarded-email");
   const user = getHeader(req, "x-forwarded-user");
   const preferredUsername = getHeader(req, "x-forwarded-preferred-username");
@@ -64,10 +62,10 @@ function resolveFromDatabricks(req: Request | IncomingMessage): ResolvedIdentity
   const displayName = preferredUsername || email || user;
 
   if (userId) {
-    return { userId, displayName, source: "databricks" };
+    return { userId, displayName, source: "proxy" };
   }
 
-  return { userId: "anonymous", source: "databricks" };
+  return { userId: "anonymous", source: "proxy" };
 }
 
 function resolveFromCustom(req: Request | IncomingMessage): ResolvedIdentity {
@@ -101,7 +99,7 @@ export function resolveIdentity(req: Request | IncomingMessage): ResolvedIdentit
   if (!_loggedOnce) {
     _loggedOnce = true;
     const details =
-      provider === "databricks"
+      provider === "proxy"
         ? "X-Forwarded-Email / X-Forwarded-User"
         : provider === "custom"
           ? `${process.env.AUTH_HEADER_EMAIL || "x-forwarded-email"} / ${process.env.AUTH_HEADER_USER || "x-forwarded-user"}`
@@ -110,8 +108,8 @@ export function resolveIdentity(req: Request | IncomingMessage): ResolvedIdentit
   }
 
   switch (provider) {
-    case "databricks":
-      return resolveFromDatabricks(req);
+    case "proxy":
+      return resolveFromProxy(req);
     case "custom":
       return resolveFromCustom(req);
     case "none":

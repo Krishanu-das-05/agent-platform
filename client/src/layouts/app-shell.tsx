@@ -5,6 +5,7 @@ import { BoardView } from "@/views/board-view";
 import { InboxView } from "@/views/inbox-view";
 import { WorkflowsView } from "@/views/workflows-view";
 import { SkillsView } from "@/views/skills-view";
+import { CapabilitiesView } from "@/views/capabilities-view";
 import { MissionControlView } from "@/views/mission-control-view";
 import type { ViewMode, Board } from "@shared/board-types";
 import type { DeepResponseBlock } from "@shared/schema";
@@ -89,6 +90,22 @@ export function AppShell() {
       .catch(() => {})
       .finally(() => clearTimeout(timeout));
   }, [chatThreadId]);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail?.objective) {
+        setCurrentView("chat");
+        setTimeout(() => {
+          window.dispatchEvent(
+            new CustomEvent("platform:auto-send", { detail: { message: detail.objective } })
+          );
+        }, 150);
+      }
+    };
+    window.addEventListener("platform:start-investigation", handler);
+    return () => window.removeEventListener("platform:start-investigation", handler);
+  }, []);
 
   const { data: inboxCount = 0 } = useQuery<number>({
     queryKey: ["/api/inbox/count"],
@@ -217,6 +234,9 @@ export function AppShell() {
         </div>
         <div className="h-full" style={{ display: currentView === "skills" ? "block" : "none" }}>
           <SkillsView />
+        </div>
+        <div className="h-full" style={{ display: currentView === "capabilities" ? "block" : "none" }}>
+          <CapabilitiesView />
         </div>
         {currentView === "mission-control" && <MissionControlView />}
       </main>

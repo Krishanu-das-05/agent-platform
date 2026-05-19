@@ -1,17 +1,11 @@
 import { query } from "../db/connection";
-import {
-  PERSONA_CONFIGS as DOMAIN_PERSONA_CONFIGS,
-  VALID_PERSONAS as DOMAIN_VALID_PERSONAS,
-  DEFAULT_PERSONA as DOMAIN_DEFAULT_PERSONA,
-} from "../domain/factorymind/personas";
-import type { PersonaType as DomainPersonaType } from "../domain/factorymind/personas";
+import { exampleDomainConfig } from "../domain/example/index";
 import type { PersonaConfig } from "../platform/types/domain-config";
 
-// Re-export domain types for backward compatibility
-export type PersonaType = DomainPersonaType;
-export const VALID_PERSONAS = DOMAIN_VALID_PERSONAS;
-export const DEFAULT_PERSONA = DOMAIN_DEFAULT_PERSONA;
-export const PERSONA_CONFIGS = DOMAIN_PERSONA_CONFIGS;
+export type PersonaType = string;
+export const VALID_PERSONAS: string[] = exampleDomainConfig.validPersonas;
+export const DEFAULT_PERSONA: string = exampleDomainConfig.defaultPersona;
+export const PERSONA_CONFIGS: Record<string, PersonaConfig> = exampleDomainConfig.personaConfigs;
 export type { PersonaConfig };
 
 export async function getUserPersona(userId: string): Promise<PersonaType> {

@@ -2,7 +2,7 @@
 export { AgentRuntime } from "../platform/runtime/runtime";
 export type { RuntimeConfig, GovernanceGateInterface, LLMInterface, StatePersister } from "../platform/runtime/runtime";
 
-// DB-backed state persister for the FactoryMind deployment
+// DB-backed state persister
 import { query } from "../db/connection";
 import type { RuntimeState } from "../platform/types/runtime-types";
 import type { Scratchpad } from "../platform/runtime/scratchpad";

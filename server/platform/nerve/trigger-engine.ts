@@ -30,6 +30,8 @@ export interface TriggerDefinitionRow {
   action: TriggerAction;
   cooldown_minutes: number;
   last_fired_at: string | null;
+  notify_personas?: string[];
+  description?: string;
 }
 
 export interface TriggerFireLogEntry {
@@ -188,10 +190,16 @@ export class NerveTriggerEngine {
       return;
     }
 
-    // Run the metric query
+    // Run the metric query with timeout
     let metricValue: number;
     try {
-      const result = await this.queryFn<{ value: number }>(condition.metricQuery);
+      const timeoutMs = 10_000;
+      const result = await Promise.race([
+        this.queryFn<{ value: number }>(condition.metricQuery),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("Query timeout (10s)")), timeoutMs)
+        ),
+      ]);
       if (result.rows.length === 0) return;
       metricValue = Number(result.rows[0].value);
       if (isNaN(metricValue)) return;
@@ -217,12 +225,7 @@ export class NerveTriggerEngine {
   }
 
   private evaluateCondition(value: number, operator: string, threshold: number): boolean {
-    switch (operator) {
-      case "lt": return value < threshold;
-      case "gt": return value > threshold;
-      case "eq": return value === threshold;
-      default: return false;
-    }
+    return evaluateThreshold(value, operator, threshold);
   }
 
   // -------------------------------------------------------------------------
@@ -327,13 +330,28 @@ export class NerveTriggerEngine {
       agentId: action.agentId || "orchestrator",
     });
 
+    const notifyPersonas = Array.isArray(trigger.notify_personas)
+      ? trigger.notify_personas
+      : [];
+
     void getNotifier().notify({
       type: "trigger_fired",
-      title: `Trigger activated: ${trigger.name}`,
-      body: `Condition met (value: ${metricValue}). Investigation started.`,
-      severity: "info",
+      title: trigger.name,
+      body: metricValue != null
+        ? `${trigger.name}: metric is ${metricValue} (threshold: ${condition.operator} ${condition.thresholdValue})`
+        : `${trigger.name}: condition met`,
+      severity: "warning",
       triggerId: trigger.id,
-      metadata: { metricValue, conditionMet: true },
+      metadata: {
+        metricValue,
+        conditionMet: true,
+        notifyPersonas: notifyPersonas,
+        investigationObjective: action.objective,
+        actionType: "start_investigation",
+        actionLabel: "Investigate Now",
+        threshold: condition.thresholdValue,
+        operator: condition.operator,
+      },
     });
 
     // Execute the workflow action
@@ -379,5 +397,16 @@ export class NerveTriggerEngine {
       durationMs: 0,
       success: true,
     });
+  }
+}
+
+export function evaluateThreshold(value: number, operator: string, threshold: number): boolean {
+  switch (operator) {
+    case "lt": return value < threshold;
+    case "gt": return value > threshold;
+    case "eq": return value === threshold;
+    case "lte": return value <= threshold;
+    case "gte": return value >= threshold;
+    default: return false;
   }
 }

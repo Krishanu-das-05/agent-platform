@@ -1,6 +1,6 @@
 import { Trash2, RefreshCw, Database, Bot, Radio, FileText, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DeepBlockRenderer } from "@/components/deep-agent/deep-block-renderer";
+import { BlockRenderer } from "@/components/shared/block-renderer";
 import { useWidgetData } from "@/hooks/use-widget-data";
 import type { Widget } from "@shared/board-types";
 import { cn } from "@/lib/utils";
@@ -57,7 +57,7 @@ export function WidgetCard({ widget, editMode, onRemove }: WidgetCardProps) {
             <p className="text-[10px] text-destructive text-center">{error}</p>
           </div>
         ) : data ? (
-          <DeepBlockRenderer blocks={[data]} />
+          <BlockRenderer blocks={[data]} />
         ) : (
           <div className="flex items-center justify-center h-full text-xs text-muted-foreground">
             {isLoading ? "Loading..." : "No data"}

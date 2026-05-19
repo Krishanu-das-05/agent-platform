@@ -19,19 +19,7 @@ export {
   type ClientMessage,
 } from "../platform/types/runtime-types";
 
-// Domain-specific type aliases kept here for backward compat
-export type ToolDomain =
-  | "kpi"
-  | "downtime"
-  | "screw"
-  | "orders"
-  | "faults"
-  | "system"
-  | "cross_domain";
+// Domain-agnostic type aliases — actual specialist names come from the active domain config
+export type ToolDomain = string;
 
-export type AgentSpecialization =
-  | "kpi_analyst"
-  | "downtime_analyst"
-  | "mrs_analyst"
-  | "quality_analyst"
-  | "orchestrator";
+export type AgentSpecialization = string;
